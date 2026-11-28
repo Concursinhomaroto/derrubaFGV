@@ -373,6 +373,8 @@ nav{
   border:1.5px solid var(--border2);background:var(--panel2);color:var(--muted);
   transition:filter .15s}
 .backup-badge:hover{filter:brightness(1.08)}
+.dash-tools{margin-left:auto;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.dash-tools .backup-badge{margin:0}
 .backup-badge.bk-ok{color:var(--green-t);border-color:var(--green);background:rgba(21,128,61,.10)}
 .backup-badge.bk-alerta{color:var(--orange-t);border-color:var(--orange);background:rgba(194,65,12,.10)}
 .backup-badge.bk-erro{color:var(--red-t);border-color:var(--red);background:rgba(185,28,28,.10)}
@@ -3907,9 +3909,9 @@ body.vista-agenda .dash-v2>*:not(.dash-agenda){display:none;}
 <!-- ===== DASHBOARD ===== -->
 <div class="screen active" id="screen-dashboard">
   <div class="sec-title">🏆 Painel do Herói
-    <span id="tempo-manual-chip" class="backup-badge" onclick="abrirTempoManual()" title="Adicionar tempo estudado fora da plataforma ou remover tempo a mais" style="cursor:pointer;margin-right:6px">⏱️ Tempo manual</span>
-    <span id="sync-chip" class="backup-badge" onclick="abrirSyncPainel()" title="Conferir e sincronizar com a nuvem" style="cursor:pointer;margin-right:6px">☁️ Sincronizar</span>
-    <span id="backup-badge" class="backup-badge" style="display:none" onclick="abrirDetalhesBackup()" title="Estado da cópia de segurança automática dos seus dados"></span>
+    <span class="dash-tools"><span id="tempo-manual-chip" class="backup-badge" onclick="abrirTempoManual()" title="Adicionar tempo estudado fora da plataforma ou remover tempo a mais" style="cursor:pointer">⏱️ Tempo manual</span>
+    <span id="sync-chip" class="backup-badge" onclick="abrirSyncPainel()" title="Conferir e sincronizar com a nuvem" style="cursor:pointer">☁️ Sincronizar</span>
+    <span id="backup-badge" class="backup-badge" style="display:none" onclick="abrirDetalhesBackup()" title="Estado da cópia de segurança automática dos seus dados"></span></span>
   </div>
 
   <!-- Aviso de status do plano: período de teste grátis (ativo/acabado) ou acesso pago
@@ -6089,7 +6091,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v318';
+const APP_VERSION='v319';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -7028,6 +7030,16 @@ function importarModeloArquivo(input){
   reader.readAsText(file);
 }
 function abrirDetalhesBackup(){
+  // O selo guarda o que foi lido ao abrir o app; outro aparelho pode ter gravado o backup de
+  // hoje depois disso. Relê do servidor antes de mostrar, pra o cabeçalho bater com a lista.
+  const ref=userRef(BKP_META);
+  if(!ref){abrirDetalhesBackupInterno();return;}
+  ref.once('value').then(snap=>{
+    const meta=snap.val()||{},ord=backupSlotsOrdenados(meta),ult=ord.length?meta[ord[0]]:null;
+    if(ult)setBackupEstado('ok',ult.data,ult.ts||0);
+  }).catch(()=>{}).then(abrirDetalhesBackupInterno);
+}
+function abrirDetalhesBackupInterno(){
   const st=backupEstado.estado,ultima=backupEstado.ultima;
   let corpo='';
   if(st==='erro'){
@@ -7083,7 +7095,7 @@ function abrirDetalhesBackup(){
 // funcionando?" seja uma coisa que se testa em dois cliques, não uma coisa em que se
 // acredita.
 function forcarBackupAgora(){
-  try{localStorage.removeItem(BKP_LOCAL_DIA);}catch(e){}
+  try{localStorage.removeItem(BKP_LOCAL_DIA);localStorage.setItem(BKP_ESTUDO_DIA,todayStr());}catch(e){}
   backupFailedThisSession=false;
   backupCheckInFlight=false;
   setBackupEstado('checando');
