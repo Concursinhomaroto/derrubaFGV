@@ -3907,7 +3907,8 @@ body.vista-agenda .dash-v2>*:not(.dash-agenda){display:none;}
 <!-- ===== DASHBOARD ===== -->
 <div class="screen active" id="screen-dashboard">
   <div class="sec-title">🏆 Painel do Herói
-    <span id="sync-chip" class="backup-badge" onclick="sincronizarAgora()" title="Toque para sincronizar agora com a nuvem" style="cursor:pointer;margin-right:6px">☁️ Sincronizar</span>
+    <span id="tempo-manual-chip" class="backup-badge" onclick="abrirTempoManual()" title="Adicionar tempo estudado fora da plataforma ou remover tempo a mais" style="cursor:pointer;margin-right:6px">⏱️ Tempo manual</span>
+    <span id="sync-chip" class="backup-badge" onclick="abrirSyncPainel()" title="Conferir e sincronizar com a nuvem" style="cursor:pointer;margin-right:6px">☁️ Sincronizar</span>
     <span id="backup-badge" class="backup-badge" style="display:none" onclick="abrirDetalhesBackup()" title="Estado da cópia de segurança automática dos seus dados"></span>
   </div>
 
@@ -5620,6 +5621,7 @@ function applyDefaults(){
   if(typeof db.longestStreak!=='number')db.longestStreak=0;
   if(!db.goalHitDays)db.goalHitDays=[];
   if(!db.erroAssuntos)db.erroAssuntos=[];
+  if(!Array.isArray(db.tempoAjustes))db.tempoAjustes=[];
   if(typeof db.erroAssuntosResolvidos!=='number')db.erroAssuntosResolvidos=0;
   if(typeof db.fcGroupStudySessions!=='number')db.fcGroupStudySessions=0;
 
@@ -5881,6 +5883,7 @@ async function loadDB(callback){
   ouvinteCompletoLigado=true;
   vigiasDesligar();
   DB_REF.on('value',(snapshot)=>{
+    frzSnapEm=Date.now();
     if(isSaving&&firebaseReady){
       // Só descarta o eco da PRÓPRIA gravação; uma atualização de outro aparelho passa.
       let vv;try{vv=snapshot.child('lastModified').val();}catch(e){}
@@ -5920,10 +5923,12 @@ async function loadDB(callback){
       if(!usedLocalOverride){
         // O servidor é mais novo que a cópia deste aparelho. Antes de trocar, guarda o que
         // ESTE aparelho estudou depois (offline) e devolve pelo maior valor: nada se perde.
-        let antes=null;
+        let antes=null;const idsAntes=tmIdsAjustes();
         if(abriuCedo&&!firebaseReady){try{antes=JSON.parse(JSON.stringify(estatRetratoParaJuntar()));}catch(e){}}
         Object.assign(db,data);
-        if(antes){try{if(estatJuntar(antes)>0)setTimeout(saveDB,0);}catch(e){}}
+        // Se a nuvem tem um ajuste manual (tempo removido) que este aparelho não viu, a mescla
+        // "pelo maior" traria o tempo de volta: nesse caso a nuvem vale.
+        if(antes&&!tmAjustesNovos(idsAntes,data)){try{if(estatJuntar(antes)>0)setTimeout(saveDB,0);}catch(e){}}
       }
     }else if(!firebaseReady){
       // O Firebase veio vazio no primeiro carregamento da sessão — antes de assumir "conta
@@ -6084,38 +6089,8 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v317';
+const APP_VERSION='v318';
 let syncEscondidoEm=0,syncRevalidando=false;
-function syncFmt(ts){if(!ts)return '—';const d=new Date(ts);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
-async function sincronizarAgora(){
-  const chip=document.getElementById('sync-chip');
-  if(useLocalFallback||!DB_REF||!firebaseDB){toast('Sem conexão com a nuvem neste momento.','var(--red)');return;}
-  if(chip)chip.textContent='☁️ Sincronizando...';
-  try{
-    if(savePendente)saveFlush();
-    for(let i=0;i<20&&nuvemEnvios>0;i++)await new Promise(r=>setTimeout(r,250));
-    try{firebaseDB.goOffline();firebaseDB.goOnline();}catch(e){}
-    const sn=await Promise.race([DB_REF.once('value'),new Promise((_,rj)=>setTimeout(()=>rj(new Error('tempo esgotado')),12000))]);
-    const data=sn.val();
-    if(!data){toast('A nuvem não devolveu dados.','var(--red)');return;}
-    // Sempre aplica o que está na nuvem: o carimbo lastModified não prova que os dados são iguais.
-    let antes=null;try{antes=JSON.parse(JSON.stringify(estatRetratoParaJuntar()));}catch(e){}
-    const antesSeg=+db.lifetimeSeconds||0;
-    Object.assign(db,data);
-    syncBase=syncMapa(data);
-    if(antes){try{estatJuntar(antes);}catch(e){}}
-    applyDefaults();applyPlanGating();
-    try{gravarCacheLocal();}catch(e){}
-    redesenharComDadosNovos2();
-    try{const st=await noLerComTimeout(userRef('vdn_sync'),5000);if(st)syncGuardarVistos(st);}catch(e){}
-    const dif=Math.round(((+db.lifetimeSeconds||0)-antesSeg)/60);
-    toast('☁️ Sincronizado · app '+APP_VERSION+' · nuvem '+syncFmt(data.lastModified)+(dif>0?' · +'+dif+' min de estudo trazidos':''),'var(--green)');
-  }catch(e){
-    toast('Não consegui sincronizar: '+(e.message||e),'var(--red)');
-  }finally{
-    if(chip)chip.textContent='☁️ Sincronizar';
-  }
-}
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
 async function appConferirVersao(){
@@ -6547,6 +6522,7 @@ function saveDB(){
 }
 function saveFlush(){
   clearTimeout(saveTimeout);saveTimeout=null;saveDesde=0;
+  frzSaveEm=Date.now();
   if(!savePendente)return;
   savePendente=false;
   statLogGravarLocal();
@@ -6740,6 +6716,8 @@ function backupMontarDelta(slot,dados,sigAntiga){
 }
 function maybeBackupDB(){
   if(!firebaseReady||useLocalFallback||!DB_REF||!currentUser)return;
+  // Um backup por dia, feito quando o estudo do dia começa (ver estudoDoDiaIniciou).
+  if(!estudoDiaJaIniciou())return;
   if(backupCheckInFlight||backupFailedThisSession)return;
   const today=todayStr();
   // Checagem local primeiro, sem rede — cobre a esmagadora maioria das chamadas (o app
@@ -7364,6 +7342,289 @@ async function estatExecutarReconstruir(){
   toast(mud?`✅ ${mud} dia(s) de questões reconstruído(s).`:'As questões por dia já estão completas.',mud?'var(--green)':'');
 }
 
+// ===== TEMPO MANUAL, AJUSTE E CRONÔMETRO ESQUECIDO =====
+// Três situações reais: (1) estudou fora da plataforma (vídeo, aula) e esqueceu de ligar o
+// cronômetro; (2) deixou o cronômetro rodando e ele contou horas a mais; (3) quer conferir
+// o que cada aparelho está contando. Todo ajuste manual fica num registro (db.tempoAjustes)
+// que pode ser desfeito, e tem prioridade sobre a mescla "pelo maior" ao sincronizar.
+function tmAplicar(seg,date,kId,subId){
+  const soma=(o,k,v)=>{o[k]=Math.max(0,Math.round((+o[k]||0)+v));if(!o[k])delete o[k];};
+  if(!db.sessions)db.sessions={};
+  soma(db.sessions,date,seg);
+  db.lifetimeSeconds=Math.max(0,Math.round((+db.lifetimeSeconds||0)+seg));
+  if(kId){if(!db.kingdomSeconds)db.kingdomSeconds={};soma(db.kingdomSeconds,kId,seg);}
+  if(subId){if(!db.subTotalSeconds)db.subTotalSeconds={};soma(db.subTotalSeconds,subId,seg);}
+}
+function tmAtualizarTelas(){
+  try{renderHeader();updateXPDisplay();}catch(e){}
+  const sc=document.querySelector('.screen.active')?.id;
+  try{
+    if(sc==='screen-dashboard')renderDashboard();
+    if(sc==='screen-map')renderMap();
+    if(sc==='screen-kingdom')renderTopics();
+  }catch(e){}
+}
+function tmReinoOptions(sel){
+  return '<option value="">Geral (sem matéria)</option>'+db.kingdoms.map(k=>`<option value="${k.id}"${k.id===sel?' selected':''}>${escapeHtml((k.icon||'')+' '+k.name)}</option>`).join('');
+}
+function abrirTempoManual(){
+  const hoje=todayStr();
+  const aj=(db.tempoAjustes||[]).slice(-8).reverse();
+  const lista=aj.length?aj.map(a=>{
+    const k=db.kingdoms.find(x=>x.id===a.kId);
+    return `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--border2);font-size:12px">
+      <span style="flex:1;min-width:0">${a.seg>0?'➕':'➖'} <b>${fmtTime(Math.abs(a.seg))}</b> · ${escapeHtml(k?k.name:'Geral')} · ${fmtDateBR(a.date)}${a.nota?' · '+escapeHtml(a.nota):''}</span>
+      <button class="btn btn-xs btn-ghost" onclick="tmDesfazer('${a.id}')">Desfazer</button></div>`;}).join(''):'<div style="font-size:12px;color:var(--muted)">Nenhum ajuste feito ainda.</div>';
+  const idle=(typeof db.timerIdleMin==='number')?db.timerIdleMin:60;
+  openModal('⏱️ Tempo manual e ajustes',`
+    <div style="font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:12px">Estudou fora da plataforma e não ligou o cronômetro? <b>Adicione</b> o tempo aqui.
+    O cronômetro rodou além da conta? <b>Remova</b> o excesso. Entra no total, no gráfico, na meta do dia e na matéria escolhida.</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <label style="font-size:12px;font-weight:800">O que fazer
+        <select id="tm-modo" class="input" style="width:100%"><option value="add">➕ Adicionar tempo</option><option value="rem">➖ Remover tempo</option></select></label>
+      <label style="font-size:12px;font-weight:800">Dia
+        <input id="tm-data" type="date" class="input" style="width:100%" value="${hoje}" max="${hoje}"></label>
+      <label style="font-size:12px;font-weight:800">Matéria
+        <select id="tm-reino" class="input" style="width:100%" onchange="tmTrocarReino()">${tmReinoOptions('')}</select></label>
+      <label style="font-size:12px;font-weight:800">Assunto (opcional)
+        <select id="tm-sub" class="input" style="width:100%"><option value="">Só a matéria</option></select></label>
+      <label style="font-size:12px;font-weight:800">Horas
+        <input id="tm-h" type="number" min="0" max="16" value="0" class="input" style="width:100%" inputmode="numeric"></label>
+      <label style="font-size:12px;font-weight:800">Minutos
+        <input id="tm-m" type="number" min="0" max="59" value="30" class="input" style="width:100%" inputmode="numeric"></label>
+    </div>
+    <label style="font-size:12px;font-weight:800;display:block;margin-top:10px">Observação (opcional)
+      <input id="tm-nota" type="text" maxlength="60" class="input" style="width:100%" placeholder="ex.: videoaula de lógica"></label>
+    <button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="tmSalvar()"><i class="fa fa-check"></i> Salvar</button>
+    <div style="margin-top:16px;padding-top:12px;border-top:1.5px dashed var(--border)">
+      <div style="font-size:12px;font-weight:900;color:var(--muted);letter-spacing:.5px;margin-bottom:6px">CRONÔMETRO ESQUECIDO</div>
+      <label style="font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">Pausar sozinho após
+        <input id="tm-idle" type="number" min="0" max="600" value="${idle}" class="input" style="width:70px" onchange="tmSalvarIdle()" inputmode="numeric"> min sem mexer no app <span style="color:var(--muted)">(0 = nunca)</span></label>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">Ao pausar, só conta até a última vez que você mexeu. Se estava assistindo vídeo sem tocar na tela, adicione o tempo acima.</div>
+    </div>
+    <div style="margin-top:14px"><div style="font-size:12px;font-weight:900;color:var(--muted);letter-spacing:.5px;margin-bottom:4px">ÚLTIMOS AJUSTES</div>${lista}</div>`);
+  tmTrocarReino();
+}
+function tmTrocarReino(){
+  const kId=(document.getElementById('tm-reino')||{}).value||'';
+  const el=document.getElementById('tm-sub');if(!el)return;
+  let h='<option value="">Só a matéria</option>';
+  (db.topics[kId]||[]).forEach(t=>{
+    const subs=(t.subtopics||[]);if(!subs.length)return;
+    h+=`<optgroup label="${escapeHtml(t.name)}">`+subs.map(s=>`<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')+'</optgroup>';
+  });
+  el.innerHTML=h;
+}
+function tmSalvarIdle(){
+  const v=parseInt((document.getElementById('tm-idle')||{}).value,10);
+  db.timerIdleMin=(v>=0&&v<=600)?v:60;
+  saveDB();
+  toast(db.timerIdleMin?`⏸ O cronômetro pausa sozinho após ${db.timerIdleMin} min sem mexer.`:'Pausa automática desligada.','var(--green)');
+}
+function tmSalvar(){
+  const val=id=>(document.getElementById(id)||{}).value||'';
+  const modo=val('tm-modo'),kId=val('tm-reino'),subId=val('tm-sub'),data=val('tm-data'),nota=val('tm-nota').trim();
+  let seg=Math.round((parseInt(val('tm-h'),10)||0)*3600+(parseInt(val('tm-m'),10)||0)*60);
+  if(!(seg>0)){toast('Informe quanto tempo (horas e/ou minutos).','var(--orange)');return;}
+  if(seg>16*3600){toast('Máximo de 16 horas por lançamento.','var(--orange)');return;}
+  if(!data||data>todayStr()){toast('Escolha o dia de hoje ou um dia anterior.','var(--orange)');return;}
+  const remover=modo==='rem';
+  if(remover){
+    const dia=(db.sessions||{})[data]||0;
+    if(dia<=0){toast('Não há tempo registrado em '+fmtDateBR(data)+'.','var(--orange)');return;}
+    if(seg>dia){
+      if(!confirm('Esse dia só tem '+fmtTime(dia)+'. Remover tudo?'))return;
+      seg=dia;
+    }
+  }
+  tmAplicar(remover?-seg:seg,data,kId,subId);
+  if(!remover){
+    markDailyActivity(data,kId,'estudo',null);
+    db.totalSessionsCount=(+db.totalSessionsCount||0)+1;
+    if(seg>(+db.longestSingleSessionSec||0))db.longestSingleSessionSec=seg;
+    if(!db.freeSessions)db.freeSessions=[];
+    const k=db.kingdoms.find(x=>x.id===kId);
+    db.freeSessions.push({tipo:'manual',reinoId:kId,reinoName:k?k.name:'Geral',chefaoId:'',chefaoName:'',segundos:seg,data,hora:'manual'});
+  }
+  if(!Array.isArray(db.tempoAjustes))db.tempoAjustes=[];
+  db.tempoAjustes.push({id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),ts:Date.now(),date:data,seg:remover?-seg:seg,kId,subId,nota});
+  if(db.tempoAjustes.length>200)db.tempoAjustes=db.tempoAjustes.slice(-200);
+  saveDB();
+  if(!remover)gainXP(Math.max(0,Math.floor(seg/60)));
+  closeModal();
+  tmAtualizarTelas();
+  toast((remover?'➖ ':'➕ ')+fmtTime(seg)+(remover?' removidos de ':' adicionados em ')+fmtDateBR(data)+'.','var(--green)');
+}
+function tmDesfazer(id){
+  const a=(db.tempoAjustes||[]).find(x=>x.id===id);if(!a)return;
+  if(!confirm('Desfazer este ajuste de '+fmtTime(Math.abs(a.seg))+'?'))return;
+  tmAplicar(-a.seg,a.date,a.kId,a.subId);
+  db.tempoAjustes=db.tempoAjustes.filter(x=>x.id!==id);
+  saveDB();closeModal();tmAtualizarTelas();
+  toast('Ajuste desfeito.','var(--green)');
+}
+// Ajustes que o servidor tem e este aparelho ainda não viu: nesse caso a mescla "pelo maior"
+// NÃO pode rodar, senão traria de volta o tempo que foi removido.
+function tmAjustesNovos(idsAntes,dados){
+  const lista=(dados&&Array.isArray(dados.tempoAjustes))?dados.tempoAjustes:[];
+  const vistos=new Set(idsAntes||[]);
+  return lista.some(a=>a&&a.id&&!vistos.has(a.id));
+}
+function tmIdsAjustes(){return (db.tempoAjustes||[]).map(a=>a&&a.id).filter(Boolean);}
+
+// --- cronômetro esquecido: pausa quando você some, contando só até a última vez que mexeu ---
+let tmUltimaAtividade=Date.now();
+['pointerdown','keydown','touchstart','scroll','wheel','mousemove'].forEach(ev=>document.addEventListener(ev,()=>{tmUltimaAtividade=Date.now();},{passive:true,capture:true}));
+function tmLimiteOcioso(){
+  const m=(typeof db.timerIdleMin==='number')?db.timerIdleMin:60;
+  return m>0?m*60000:0;
+}
+function tmVigiarOcioso(){
+  const lim=tmLimiteOcioso();if(!lim)return;
+  const agora=Date.now(),ref=tmUltimaAtividade;
+  if(agora-ref<lim)return;
+  let pausados=0,perdido=0;
+  Object.keys(activeTimers).forEach(id=>{
+    const t=activeTimers[id];
+    if(t&&t.running){
+      const fim=Math.max(t.startedAt,ref);
+      db.times[id]=(db.times[id]||0)+Math.floor((fim-t.startedAt)/1000);
+      perdido=Math.max(perdido,Math.floor((agora-fim)/1000));
+      t.running=false;t.startedAt=0;pausados++;
+    }
+  });
+  if(typeof ftRunning!=='undefined'&&ftRunning&&ftStartedAt){
+    const fim=Math.max(ftStartedAt,ref);
+    ftAccumulated+=Math.floor((fim-ftStartedAt)/1000);
+    perdido=Math.max(perdido,Math.floor((agora-fim)/1000));
+    ftStartedAt=null;ftRunning=false;
+    if(ftRafId){cancelAnimationFrame(ftRafId);ftRafId=null;}
+    const btn=document.getElementById('ft-btn-play');if(btn)btn.textContent='▶ Retomar';
+    const st=document.getElementById('ft-status');if(st)st.textContent='⏸ Pausado por inatividade';
+    try{ftUpdateDisplay();ftmUpdate();}catch(e){}
+    pausados++;
+  }
+  if(!pausados)return;
+  saveDB();
+  try{const sc=document.querySelector('.screen.active')?.id;if(sc==='screen-kingdom')renderTopics();renderMap();}catch(e){}
+  toast('⏸ Cronômetro pausado: você ficou '+fmtTime(perdido)+' sem mexer no app, e esse tempo não foi contado. Estudou sem tocar na tela? Use ⏱️ Tempo manual.','var(--orange)');
+}
+setInterval(tmVigiarOcioso,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(tmVigiarOcioso,300);});
+// Sessão muito longa: pergunta quanto foi de verdade antes de gravar.
+function tmConfirmarLongo(total,nome){
+  if(total<3*3600)return total;
+  const sugerido=Math.round(total/60);
+  const r=prompt('O cronômetro'+(nome?' de "'+nome+'"':'')+' marcou '+fmtTime(total)+'.\nQuantos MINUTOS você realmente estudou?\n(deixe como está para gravar tudo; Cancelar não grava)',String(sugerido));
+  if(r===null)return null;
+  const m=parseInt(r,10);
+  if(!(m>0))return null;
+  return Math.min(total,m*60);
+}
+
+// ===== BACKUP: um por dia, quando o estudo do dia começa =====
+const BKP_ESTUDO_DIA='vdn_estudo_dia';
+function estudoDoDiaIniciou(){
+  try{
+    const hoje=todayStr();
+    if(localStorage.getItem(BKP_ESTUDO_DIA)===hoje)return;
+    localStorage.setItem(BKP_ESTUDO_DIA,hoje);
+  }catch(e){}
+  try{maybeBackupDB();}catch(e){}
+}
+function estudoDiaJaIniciou(){try{return localStorage.getItem(BKP_ESTUDO_DIA)===todayStr();}catch(e){return true;}}
+
+// ===== MONITOR DE TRAVAMENTOS =====
+// Safari não tem a API de tarefas longas. Um relógio de 250 ms que atrasa mais de meio segundo
+// significa que a tela ficou parada; guarda quando, em que tela e o que tinha acabado de acontecer.
+const FRZ_LS='vdn_travadas';
+let frzUlt=performance.now(),frzAcao='',frzAcaoEm=0,frzSaveEm=0,frzSnapEm=0;
+document.addEventListener('click',e=>{
+  try{const el=e.target.closest('[onclick],button,a,input,select')||e.target;
+    frzAcao=((el.getAttribute&&el.getAttribute('onclick'))||el.id||(el.textContent||'')).replace(/\s+/g,' ').slice(0,70);frzAcaoEm=Date.now();}catch(x){}
+},true);
+setInterval(()=>{
+  const n=performance.now(),atraso=n-frzUlt-250;frzUlt=n;
+  if(document.hidden||atraso<500)return;
+  try{
+    const lista=JSON.parse(localStorage.getItem(FRZ_LS)||'[]');
+    const ago=t=>t?Math.round((Date.now()-t)/1000)+'s':'-';
+    lista.push({ts:Date.now(),ms:Math.round(atraso),tela:(document.querySelector('.screen.active')?.id||'').replace('screen-',''),
+      acao:frzAcao,acaoHa:ago(frzAcaoEm),saveHa:ago(frzSaveEm),nuvemHa:ago(frzSnapEm),pend:!!savePendente});
+    localStorage.setItem(FRZ_LS,JSON.stringify(lista.slice(-40)));
+  }catch(e){}
+},250);
+document.addEventListener('visibilitychange',()=>{frzUlt=performance.now();});
+function frzLer(){try{return JSON.parse(localStorage.getItem(FRZ_LS)||'[]')||[];}catch(e){return [];}}
+
+// ===== PAINEL DE SINCRONIZAÇÃO =====
+function syncResumoTempo(d){
+  d=d||{};const s=d.sessions||{},hoje=todayStr();let sem=0;
+  for(let i=0;i<7;i++)sem+=+s[addDays(hoje,-i)]||0;
+  const q=(d.questoesPorDia||{})[hoje]||{};
+  return{hoje:+s[hoje]||0,sem,total:+d.lifetimeSeconds||0,xp:+d.xp||0,q:q.n||0,lm:d.lastModified||0};
+}
+async function abrirSyncPainel(){
+  if(useLocalFallback||!DB_REF||!firebaseDB){toast('Sem conexão com a nuvem neste momento.','var(--red)');return;}
+  openModal('☁️ Sincronização','<div class="empty" style="padding:16px"><i class="fa fa-spinner fa-spin"></i><p>Conferindo com a nuvem…</p></div>');
+  let srv=null,carimbos={},erro='';
+  try{
+    if(savePendente)saveFlush();
+    for(let i=0;i<20&&nuvemEnvios>0;i++)await new Promise(r=>setTimeout(r,250));
+    srv=await Promise.race([DB_REF.once('value').then(s=>s.val()),new Promise((_,rj)=>setTimeout(()=>rj(new Error('tempo esgotado')),15000))]);
+    try{carimbos=(await noLerComTimeout(userRef('vdn_sync'),5000))||{};}catch(e){}
+  }catch(e){erro=e.message||String(e);}
+  window.__syncSrv=srv;
+  const a=syncResumoTempo(db),b=srv?syncResumoTempo(srv):null;
+  const celula=(x,y,fmt)=>`<td style="padding:5px 4px${b&&x!==y?';background:rgba(249,115,22,.15);font-weight:900':''}">${fmt(x)}</td>`;
+  const linha=(nome,k,fmt)=>`<tr style="border-top:1px solid var(--border2)"><td style="padding:5px 4px"><b>${nome}</b></td>${celula(a[k],b&&b[k],fmt)}${b?celula(b[k],a[k],fmt):'<td>—</td>'}</tr>`;
+  const t=x=>fmtTime(x),n=x=>String(x);
+  const quando=ts=>ts?new Date(ts).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '+new Date(ts).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'—';
+  const disp=Object.keys(carimbos).map(id=>`${id===SYNC_DEVICE_ID?'<b>este aparelho</b>':'outro aparelho ('+escapeHtml(id.slice(0,4))+')'}: ${quando(carimbos[id])}`).join('<br>')||'nenhum registro ainda (o outro aparelho precisa estar na versão '+APP_VERSION+')';
+  const frz=frzLer().slice(-6).reverse();
+  const frzHtml=frz.length?frz.map(f=>`<div style="font-size:11px;border-top:1px solid var(--border2);padding:4px 0">${quando(f.ts)} · <b>${(f.ms/1000).toFixed(1)}s</b> parado · tela ${escapeHtml(f.tela||'?')} · após "${escapeHtml(f.acao||'?')}" (${f.acaoHa}) · último salvar ${f.saveHa}</div>`).join(''):'<div style="font-size:11px;color:var(--muted)">Nenhuma travada registrada neste aparelho.</div>';
+  const diferente=b&&(a.hoje!==b.hoje||a.sem!==b.sem||a.total!==b.total||a.xp!==b.xp||a.q!==b.q);
+  openModal('☁️ Sincronização',`
+    <div style="font-size:12px;color:var(--text2);margin-bottom:10px">App <b>${APP_VERSION}</b> · aparelho <b>${escapeHtml(SYNC_DEVICE_ID.slice(0,4))}</b>${erro?` · <span style="color:var(--red)">erro: ${escapeHtml(erro)}</span>`:''}</div>
+    ${b?`<table style="width:100%;font-size:12px;border-collapse:collapse;margin-bottom:8px">
+      <tr style="text-align:left;color:var(--muted)"><th></th><th>Este aparelho</th><th>Nuvem</th></tr>
+      ${linha('Estudo hoje','hoje',t)}${linha('Últimos 7 dias','sem',t)}${linha('Tempo total','total',t)}${linha('XP','xp',n)}${linha('Questões hoje','q',n)}
+      <tr style="border-top:1px solid var(--border2)"><td style="padding:5px 4px"><b>Última gravação</b></td><td>${quando(a.lm)}</td><td>${quando(b.lm)}</td></tr></table>
+      <div style="font-size:12px;margin-bottom:10px;color:${diferente?'var(--orange)':'var(--green)'};font-weight:800">${diferente?'⚠️ Os números diferem (em laranja). Escolha qual lado vale abaixo.':'✅ Este aparelho e a nuvem estão iguais.'}</div>`:'<div style="font-size:12px;color:var(--red);margin-bottom:10px">Não consegui ler a nuvem agora.</div>'}
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px"><b>Última atividade de cada aparelho:</b><br>${disp}</div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button class="btn btn-primary" onclick="syncPainelBaixar()"><i class="fa fa-cloud-arrow-down"></i> Baixar da nuvem (usar o que a nuvem tem)</button>
+      <button class="btn" onclick="syncPainelEnviar()"><i class="fa fa-cloud-arrow-up"></i> Enviar deste aparelho (a nuvem passa a ter o que este aparelho tem)</button>
+    </div>
+    <div style="margin-top:14px;padding-top:10px;border-top:1.5px dashed var(--border)"><div style="font-size:12px;font-weight:900;color:var(--muted);margin-bottom:4px">TRAVADAS RECENTES NESTE APARELHO</div>${frzHtml}
+      <button class="btn btn-xs btn-ghost" style="margin-top:6px" onclick="frzCopiar()"><i class="fa fa-copy"></i> Copiar relatório</button></div>`);
+}
+function frzCopiar(){
+  const txt='App '+APP_VERSION+'\n'+frzLer().map(f=>new Date(f.ts).toISOString()+' '+f.ms+'ms tela='+f.tela+' acao="'+f.acao+'" ('+f.acaoHa+') save '+f.saveHa+' nuvem '+f.nuvemHa).join('\n');
+  try{navigator.clipboard.writeText(txt).then(()=>toast('Relatório copiado.','var(--green)'));}catch(e){prompt('Copie o relatório:',txt);}
+}
+async function syncPainelBaixar(){
+  const data=window.__syncSrv;
+  if(!data){toast('A nuvem não devolveu dados.','var(--red)');return;}
+  let antes=null,ids=tmIdsAjustes();
+  try{antes=JSON.parse(JSON.stringify(estatRetratoParaJuntar()));}catch(e){}
+  const minAntes=+db.lifetimeSeconds||0;
+  Object.assign(db,data);syncBase=syncMapa(data);
+  // só mescla pelo maior se a nuvem não tiver ajuste manual que este aparelho ainda não viu
+  if(antes&&!tmAjustesNovos(ids,data)){try{estatJuntar(antes);}catch(e){}}
+  applyDefaults();applyPlanGating();
+  try{gravarCacheLocal();}catch(e){}
+  redesenharComDadosNovos2();
+  try{const st=await noLerComTimeout(userRef('vdn_sync'),5000);if(st)syncGuardarVistos(st);}catch(e){}
+  closeModal();
+  toast('☁️ Dados da nuvem aplicados neste aparelho.','var(--green)');
+}
+function syncPainelEnviar(){
+  if(!confirm('Enviar os dados DESTE aparelho para a nuvem? O que a nuvem tem agora será substituído (o outro aparelho passa a receber isto).'))return;
+  syncBase=null;saveDB();saveFlush();closeModal();
+  toast('☁️ Enviando os dados deste aparelho para a nuvem…','var(--green)');
+}
+
 // ===== TEMA CLARO/ESCURO =====
 function isDarkTheme(){
   const t=document.documentElement.getAttribute('data-theme');
@@ -7424,6 +7685,7 @@ let activeTimers={};
 // senão a mesma janela de tempo real seria registrada duas vezes. Pausa
 // (sem descartar o progresso) qualquer outro cronômetro em andamento.
 function pauseOtherTimers(exceptType,exceptSubId){
+  try{estudoDoDiaIniciou();}catch(e){}
   let pausedAny=false;
   Object.keys(activeTimers).forEach(id=>{
     if(id===exceptSubId)return;
@@ -17645,6 +17907,7 @@ function questoesDiaDeveContar(item,hoje){
   return !ultima||daysDiff(ultima,hoje)>=QUESTOES_DIA_JANELA;
 }
 function questoesDiaContar(item,resultado){
+  try{estudoDoDiaIniciou();}catch(e){}
   const hoje=todayStr();
   if(!questoesDiaDeveContar(item,hoje))return false;
   item.contadaEm=hoje;
@@ -17832,6 +18095,7 @@ function acervoAparar(){
 // ===== O BANCO NO SEU PROPRIO NO =====
 let ACERVO_REF=null,ACERVO_REF_Z=null;
 let acervoSalvarTimer=null;
+const ACERVO_INTERVALO_MS=45000;let acervoUltimoSalvar=0;
 const ACERVO_SALVA_MS=4000;   // junta as respostas seguidas numa gravação só (ao esconder a aba grava na hora)
 function acervoChaveCache(){return lsKey()+'_acervo';}
 // ---- Banco comprimido (nó vdn_acervoz) ----
@@ -17917,11 +18181,15 @@ function acervoSalvar(agora){
   if(acervoSalvarTimer){clearTimeout(acervoSalvarTimer);acervoSalvarTimer=null;}
   // Banco ainda não carregou: gravar agora subiria uma lista parcial por cima da completa. Fica marcado e grava depois do carregamento.
   if(!ACERVO_PRONTO){acervoPendente=true;return;}
-  const grava=()=>{acervoSalvarTimer=null;acervoFila=acervoFila.then(acervoGravarAgora).catch(e=>console.warn('Fila do banco:',e));};
-  if(agora)grava(); else acervoSalvarTimer=setTimeout(grava,ACERVO_SALVA_MS);
+  const grava=()=>{acervoSalvarTimer=null;acervoUltimoSalvar=Date.now();acervoFila=acervoFila.then(acervoGravarAgora).catch(e=>console.warn('Fila do banco:',e));};
+  // Regravar o banco inteiro (milhares de questões: serializar, comprimir, enviar) a cada
+  // resposta travava o aparelho; agora no máximo uma vez por ACERVO_INTERVALO_MS. Ao
+  // esconder ou fechar a aba grava na hora o que estiver marcado.
+  if(agora)grava(); else acervoSalvarTimer=setTimeout(grava,Math.max(ACERVO_SALVA_MS,ACERVO_INTERVALO_MS-(Date.now()-acervoUltimoSalvar)));
 }
 // Fechar ou esconder a aba com gravação marcada: grava já (o que couber antes de sair).
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&acervoSalvarTimer)acervoSalvar(true);});
+window.addEventListener('pagehide',()=>{if(acervoSalvarTimer)acervoSalvar(true);});
 // Uniao das tres origens. O banco so CRESCE — questao nao e editada nem apagada por
 // fora —, entao nao existe conflito de verdade: juntar tudo e a resposta certa pra
 // "estudei no celular sem internet e tambem no computador".
@@ -23910,6 +24178,9 @@ function saveTimer(subId,topicId){
     toast('⚠️ Nenhum tempo para salvar ainda','var(--orange)');
     return;
   }
+  const ajustadoLongo=tmConfirmarLongo(secondsToBank,'');
+  if(ajustadoLongo===null)return;
+  secondsToBank=ajustadoLongo;
   // Log to heatmap (today's study time)
   logStudySeconds(secondsToBank);
 
@@ -29516,6 +29787,7 @@ function updateXPDisplay(){
 }
 function gainXP(n){
   if(!n)return;
+  try{estudoDoDiaIniciou();}catch(e){}
   const before=xpLevelInfo(db.xp||0).level;
   db.xp=(db.xp||0)+n;
   saveDB();
@@ -35181,8 +35453,12 @@ function floatTimerToggle(){
   if(ftRunning){ftAccumulated=ftGetElapsed();ftStartedAt=null;ftRunning=false;if(ftRafId){cancelAnimationFrame(ftRafId);ftRafId=null;}if(btn)btn.textContent='▶ Retomar';if(st)st.textContent='⏸ Pausado';}
   else{pauseOtherTimers('livre',null);ftStartedAt=Date.now();ftRunning=true;if(btn)btn.textContent='⏸ Pausar';if(st)st.textContent='▶ Em andamento...';ftRafId=requestAnimationFrame(ftTick);}
 }
+let ftUltimoMostrado=-1;
 function ftUpdateDisplay(){
-  const total=ftGetElapsed();const el=document.getElementById('ft-display');
+  const total=ftGetElapsed();
+  if(total===ftUltimoMostrado)return;   // o quadro roda 60x por segundo; o texto só muda 1x
+  ftUltimoMostrado=total;
+  const el=document.getElementById('ft-display');
   if(el)el.textContent=String(Math.floor(total/3600)).padStart(2,'0')+':'+String(Math.floor((total%3600)/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');
 }
 // O chefao e o alvo mais util: "estudei Urgencia e Emergencia" e uma frase que a
@@ -35261,7 +35537,10 @@ function ftConfirmarRevisao(){
   toast('🔁 '+ids.length+' assunto(s) marcados como revisados.','var(--green)');
 }
 function floatTimerSave(){
-  const total=ftGetElapsed();if(total<10){toast('⚠️ Mínimo 10 segundos','var(--orange)');return;}
+  let total=ftGetElapsed();if(total<10){toast('⚠️ Mínimo 10 segundos','var(--orange)');return;}
+  const totalAjustado=tmConfirmarLongo(total,'');
+  if(totalAjustado===null)return;
+  total=totalAjustado;
   const tipo=document.getElementById('ft-tipo')?.value||'geral';
   const reinoId=document.getElementById('ft-reino')?.value||'';
   const reinoName=reinoId?(db.kingdoms.find(k=>k.id===reinoId)?.name||'Geral'):'Geral';
