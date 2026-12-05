@@ -5301,6 +5301,7 @@ async function prepararCacheLocal(){
   }catch(e){cacheIdbOk=false;}
 }
 function lerCacheLocal(){
+  if(cacheLocalSujo)cacheLocalDescarregar();
   const tenta=(chave)=>{
     // IndexedDB primeiro (já pré-carregado em prepararCacheLocal); localStorage depois,
     // que é onde ainda está a cópia de quem usou o app antes desta versão.
@@ -5346,7 +5347,25 @@ function cacheLocalOutrasChaves(){
   }catch(e){}
   return fora;
 }
+// O put() no IndexedDB clona o banco inteiro de forma síncrona (~100 ms num iPad com muito dado) e
+// era feito a cada saveFlush (0,8 s). Agora o cache local é gravado no máximo a cada 15 s, e na hora
+// ao esconder/fechar a página. A nuvem continua recebendo o diff a cada saveFlush.
+let cacheLocalTimer=null,cacheLocalSujo=false;
+const CACHE_LOCAL_ESPERA_MS=15000;
 function gravarCacheLocal(){
+  cacheLocalSujo=true;
+  if(cacheLocalTimer)return;
+  cacheLocalTimer=setTimeout(cacheLocalDescarregar,CACHE_LOCAL_ESPERA_MS);
+}
+function cacheLocalDescarregar(){
+  clearTimeout(cacheLocalTimer);cacheLocalTimer=null;
+  if(!cacheLocalSujo)return;
+  cacheLocalSujo=false;
+  try{gravarCacheLocalAgora();}catch(e){console.warn('cache local:',e);}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cacheLocalDescarregar();});
+window.addEventListener('pagehide',cacheLocalDescarregar);
+function gravarCacheLocalAgora(){
   // Mesmo motivo do payload: o banco tem a sua propria chave de cache, gravada so
   // quando ele muda. Sem isto, cada saveDB copiaria o banco inteiro de novo. Dicas idem.
   const {acervo,provasArquivo,hist,dicas,...semAcervo}=db;
@@ -6203,7 +6222,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v321';
+const APP_VERSION='v322';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -6230,11 +6249,18 @@ async function syncRevalidar(motivo){
     }
     const r=userRef('vdn_v1/lastModified');
     const v=r?await noLerComTimeout(r,8000):undefined;
-    if(typeof v==='number'&&v!==db.lastModified&&!lmsEnviados.has(v)){
+    // lastModified sozinho engana: o último a gravar o sobrescreve. O carimbo por aparelho (vdn_sync)
+    // mostra se OUTRO aparelho gravou algo que este ainda não viu, mesmo com o socket do ouvinte surdo.
+    const rs=userRef('vdn_sync');
+    const so=rs?await noLerComTimeout(rs,8000):undefined;
+    const vis=syncLerVistos();
+    const outro=!!so&&typeof so==='object'&&Object.keys(so).some(id=>id!==SYNC_DEVICE_ID&&so[id]!==vis[id]);
+    if(outro||(typeof v==='number'&&v!==db.lastModified&&!lmsEnviados.has(v))){
       if(ouvinteCompletoLigado){
         // já ouvindo tudo: força uma leitura completa caso o ouvinte tenha ficado surdo
         const sn=await DB_REF.once('value');const data=sn.val();
-        if(data&&typeof data.lastModified==='number'&&data.lastModified!==db.lastModified&&!lmsEnviados.has(data.lastModified)){
+        if(data&&(outro||(typeof data.lastModified==='number'&&data.lastModified!==db.lastModified&&!lmsEnviados.has(data.lastModified)))){
+          if(so)syncGuardarVistos(so);
           if(savePendente)saveFlush();
           Object.assign(db,data);applyDefaults();applyPlanGating();
           try{gravarCacheLocal();}catch(e){}
@@ -6246,7 +6272,14 @@ async function syncRevalidar(motivo){
   }catch(e){console.warn('syncRevalidar:',e);}
   finally{syncRevalidando=false;}
 }
+// Vários snapshots seguidos (outro aparelho salvando a cada 0,8 s) redesenhavam o app inteiro a cada um.
+// Agora juntam num único desenho por segundo.
+let redesenhoTimer=null;
 function redesenharComDadosNovos2(){
+  if(redesenhoTimer)return;
+  redesenhoTimer=setTimeout(()=>{redesenhoTimer=null;redesenharComDadosNovos2Agora();},1000);
+}
+function redesenharComDadosNovos2Agora(){
   try{renderHeader();renderMap();updateRevBadge();updateEditaisBadge();updateFCBadge();}catch(e){}
   const sc=document.querySelector('.screen.active')?.id;
   try{
@@ -27115,7 +27148,14 @@ function numerosDoDiaCalc(){
     errosPendentes:getErrorBank().filter(i=>!i.revisado&&!i.problematico).length};
 }
 function fcVencidosContagem(){return memoNoEscopo('fcVencidos',fcVencidosContagemCalc);}
+let fcVencMemoK=null,fcVencMemoV=0;
 function fcVencidosContagemCalc(){
+  // refaz só quando o banco mudou (lastModified) ou o dia virou: 6000 cards custavam ~20 ms por desenho
+  const k=todayStr()+'|'+db.lastModified+'|'+(db.flashcards?Object.keys(db.flashcards).length:0);
+  if(k===fcVencMemoK)return fcVencMemoV;
+  fcVencMemoV=fcVencidosContagemCalc0();fcVencMemoK=k;return fcVencMemoV;
+}
+function fcVencidosContagemCalc0(){
   const validos=new Set();
   db.kingdoms.forEach(k=>(db.topics[k.id]||[]).forEach(t=>validos.add(t.id)));
   const pausados=fcTopicosPausados();
