@@ -6222,7 +6222,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v322';
+const APP_VERSION='v323';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -6861,10 +6861,28 @@ function backupMontarDelta(slot,dados,sigAntiga){
   });
   return {updates,mudou};
 }
+// A cópia completa vai em UM update; com o banco grande (acervo, flashcards) ele passa do limite de
+// escrita do Firebase ou estoura o tempo, e o backup parava de rodar. Agora vai em lotes de ~1,5 MB,
+// e a data só entra na meta quando todos os lotes chegaram.
+const BKP_ERRO_LS='vdn_bkp_erro';
+function backupEnviarEmLotes(updates){
+  const lotes=[];let atual={},tam=0,n=0;
+  Object.keys(updates).forEach(k=>{
+    const v=updates[k];const t=v==null?12:(typeof v==='object'?JSON.stringify(v).length:String(v).length)+k.length;
+    if(n&&tam+t>1500000){lotes.push(atual);atual={};tam=0;n=0;}
+    atual[k]=v;tam+=t;n++;
+  });
+  if(n)lotes.push(atual);
+  return lotes.reduce((p,l)=>p.then(()=>userRef('').update(l)),Promise.resolve()).then(()=>lotes.length);
+}
+function backupGuardarErro(e){
+  try{localStorage.setItem(BKP_ERRO_LS,JSON.stringify({ts:Date.now(),msg:String((e&&e.message)||e||'erro desconhecido').slice(0,200)}));}catch(x){}
+}
+function backupLerErro(){try{return JSON.parse(localStorage.getItem(BKP_ERRO_LS)||'null');}catch(e){return null;}}
 function maybeBackupDB(){
   if(!firebaseReady||useLocalFallback||!DB_REF||!currentUser)return;
   // Um backup por dia, feito quando o estudo do dia começa (ver estudoDoDiaIniciou).
-  if(!estudoDiaJaIniciou())return;
+  if(!estudoDiaJaIniciou()&&!(backupEstado.ultima&&daysDiff(backupEstado.ultima,todayStr())>=2))return;
   if(backupCheckInFlight||backupFailedThisSession)return;
   const today=todayStr();
   // Checagem local primeiro, sem rede — cobre a esmagadora maioria das chamadas (o app
@@ -6874,6 +6892,8 @@ function maybeBackupDB(){
     if(localStorage.getItem(BKP_LOCAL_DIA)===today)return;
   }catch(e){}
   backupCheckInFlight=true;
+  // se a leitura/gravação pendurar (socket morto), libera a trava em 90 s para tentar de novo
+  setTimeout(()=>{if(backupCheckInFlight)backupCheckInFlight=false;},90000);
   const metaRef=userRef(BKP_META),legadoRef=userRef('vdn_v1_backupMeta');
   if(!metaRef||!legadoRef){backupCheckInFlight=false;return;}
   Promise.all([metaRef.once('value'),legadoRef.once('value')]).then(([snapMeta,snapLegado])=>{
@@ -6891,12 +6911,11 @@ function maybeBackupDB(){
     return userRef(BKP_SIG+'/'+slot).once('value').then(snapSig=>{
       const dados=sanitizeForFirebase(db);
       const {updates}=backupMontarDelta(slot,dados,snapSig.val());
-      updates[BKP_META+'/'+slot]={data:today,ts:Date.now()};
       // Os modelos anteriores saem junto na primeira vez, liberando o espaço que motivou
       // a mudança. Depois o nó de meta antigo não existe mais e isso não roda de novo.
       if(snapLegado.val())BKP_LEGADO.forEach(caminho=>{updates[caminho]=null;});
-      return userRef('').update(updates).then(()=>{
-        try{localStorage.setItem(BKP_LOCAL_DIA,today);}catch(e){}
+      return backupEnviarEmLotes(updates).then(()=>userRef(BKP_META+'/'+slot).set({data:today,ts:Date.now()})).then(()=>{
+        try{localStorage.setItem(BKP_LOCAL_DIA,today);localStorage.removeItem(BKP_ERRO_LS);}catch(e){}
         setBackupEstado('ok',today,Date.now());
         backupCheckInFlight=false;
       }).catch(e=>{
@@ -6906,6 +6925,7 @@ function maybeBackupDB(){
         console.error('Falha ao gravar backup diário (dados NÃO estão sendo salvos como cópia de segurança):',e);
         backupFailedThisSession=true;
         backupCheckInFlight=false;
+        backupGuardarErro(e);
         setBackupEstado('erro',null,0,(e&&e.message)||String(e));
         warnSyncIssue('⚠️ O backup automático diário falhou (provavelmente falta liberar os caminhos vdn_v1_bkp e vdn_v1_bkpSig nas regras do Firebase). Seus dados normais continuam salvos — só a cópia extra de segurança que não foi.');
       });
@@ -6914,6 +6934,7 @@ function maybeBackupDB(){
     console.error('Falha ao checar backups existentes (provável falta de permissão nas regras do Firebase):',e);
     backupFailedThisSession=true;
     backupCheckInFlight=false;
+    backupGuardarErro(e);
     setBackupEstado('erro',null,0,(e&&e.message)||String(e));
     warnSyncIssue('⚠️ Não consegui checar/gravar o backup automático diário — confere as regras do Firebase pro caminho vdn_v1_bkpMeta.');
   });
@@ -7213,6 +7234,8 @@ function abrirDetalhesBackupInterno(){
     corpo=`<p style="margin:0 0 10px">Última cópia completa: <b>${fmtDateBR(ultima)}</b>${hora?` às ${hora}`:''}
       ${dias<=0?' <span style="color:var(--green-t);font-weight:700">(hoje)</span>':dias>3?` <span style="color:var(--red-t);font-weight:700">(há ${dias} dias)</span>`:` <span style="color:var(--orange-t);font-weight:700">(há ${dias} dia${dias>1?'s':''})</span>`}</p>`;
   }
+  const bErr=backupLerErro();
+  if(bErr)corpo+=`<p style="margin:0 0 10px;font-size:12.5px;color:var(--red-t)">⚠️ Última tentativa falhou (${new Date(bErr.ts).toLocaleString('pt-BR')}): <b>${escapeHtml(bErr.msg)}</b></p>`;
   openModal('🛡️ Cópia de segurança',`
     ${corpo}
     <p style="margin:0 0 12px;font-size:12.5px;color:var(--muted)">O app mantém <b>duas</b> cópias do seu
@@ -7702,7 +7725,9 @@ document.addEventListener('click',e=>{
 },true);
 setInterval(()=>{
   const n=performance.now(),atraso=n-frzUlt-250;frzUlt=n;
-  if(document.hidden||atraso<500)return;
+  // Aba coberta/em segundo plano tem o intervalo reduzido a 1 por segundo pelo navegador (atraso ~750 ms)
+  // e isso não é travada. Onde existe o registro de tarefas longas, ele é quem avisa.
+  if(document.hidden||FRZ_LONGTASK||atraso<1200)return;
   try{
     const lista=JSON.parse(localStorage.getItem(FRZ_LS)||'[]');
     const ago=t=>t?Math.round((Date.now()-t)/1000)+'s':'-';
@@ -7712,6 +7737,24 @@ setInterval(()=>{
   }catch(e){}
 },250);
 document.addEventListener('visibilitychange',()=>{frzUlt=performance.now();});
+let FRZ_LONGTASK=false;
+try{
+  if(window.PerformanceObserver&&(PerformanceObserver.supportedEntryTypes||[]).includes('longtask')){
+    new PerformanceObserver(l=>{
+      l.getEntries().forEach(en=>{
+        if(en.duration<400||document.hidden)return;
+        try{
+          const lista=JSON.parse(localStorage.getItem(FRZ_LS)||'[]');
+          const ago=t=>t?Math.round((Date.now()-t)/1000)+'s':'-';
+          lista.push({ts:Date.now(),ms:Math.round(en.duration),tela:(document.querySelector('.screen.active')?.id||'').replace('screen-',''),
+            acao:frzAcao,acaoHa:ago(frzAcaoEm),saveHa:ago(frzSaveEm),nuvemHa:ago(frzSnapEm),pend:!!savePendente});
+          localStorage.setItem(FRZ_LS,JSON.stringify(lista.slice(-40)));
+        }catch(e){}
+      });
+    }).observe({entryTypes:['longtask']});
+    FRZ_LONGTASK=true;
+  }
+}catch(e){}
 function frzLer(){try{return JSON.parse(localStorage.getItem(FRZ_LS)||'[]')||[];}catch(e){return [];}}
 
 // ===== PAINEL DE SINCRONIZAÇÃO =====
