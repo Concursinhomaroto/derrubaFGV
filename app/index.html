@@ -3743,6 +3743,7 @@ body.vista-agenda .dash-v2>*:not(.dash-agenda){display:none;}
 </div>
 
 <div id="main-content">
+<div id="roteiro-barra" onclick="roteiroBarraClick(event)" style="display:none"></div>
 
 <!-- ===== MAP ===== -->
 <div class="screen" id="screen-map">
@@ -4429,6 +4430,16 @@ body.vista-agenda .dash-v2>*:not(.dash-agenda){display:none;}
 .rt-kn.rt-sm{min-height:36px;padding:6px 10px;white-space:nowrap;}
 .rt-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
 @media (max-width:600px){.rt-hm{display:none;}#screen-roteiro th,#screen-roteiro td{padding:7px 6px;}}
+/* barra fixa do roteiro, visível em qualquer tela exceto Painel e Roteiro */
+#roteiro-barra{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--border);box-shadow:0 2px 8px rgba(0,0,0,.06);}
+.rt-barra-t{font-size:12px;font-weight:900;color:var(--accent);letter-spacing:.04em;text-transform:uppercase;margin-right:4px;}
+.rt-heat{display:grid;grid-auto-flow:column;grid-auto-columns:16px;gap:3px;overflow-x:auto;padding-bottom:4px;}
+.rt-hc{display:block;width:16px;height:16px;border-radius:3px;background:color-mix(in srgb,var(--muted) 16%,transparent);}
+.rt-hc1{background:color-mix(in srgb,var(--green) 35%,transparent);}.rt-hc2{background:color-mix(in srgb,var(--green) 55%,transparent);}.rt-hc3{background:color-mix(in srgb,var(--green) 78%,transparent);}.rt-hc4{background:var(--green);}
+.rt-prev{outline:1.5px solid color-mix(in srgb,var(--accent) 60%,transparent);outline-offset:-1.5px;}
+.rt-hoje{box-shadow:0 0 0 2px var(--accent);}
+.rt-fora{opacity:.35;}
+.rt-fd ul{margin:4px 0 10px 18px;padding:0;}.rt-fd li{margin:2px 0;}
 /* card do Painel */
 #roteiro-card{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;padding:0 0 14px;border-bottom:1.5px dashed var(--border);}
 #roteiro-card .dash-head{margin:0;}
@@ -6192,7 +6203,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v320';
+const APP_VERSION='v321';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -7753,6 +7764,8 @@ function roteiroCardClick(ev){
   if(b.dataset.rtc){r.alternar(b.dataset.rtc);}
   else if(b.dataset.rtr){r.alternarRev(b.dataset.rtr,b.dataset.n);}
   else if(b.dataset.rtgo){showScreen('roteiro');}
+  else if(b.dataset.rtago){r.estudarAgora(b.dataset.rtago);}
+  else if(b.dataset.rtfd){roteiroFecharDia();}
 }
 function roteiroCardRender(){
   try{
@@ -7761,6 +7774,18 @@ function roteiroCardRender(){
     if(el.dataset.h!==h){el.innerHTML=h;el.dataset.h=h;}
   }catch(e){console.warn('roteiro card',e);}
 }
+function roteiroBarraRender(){
+  try{
+    const el=document.getElementById('roteiro-barra');if(!el)return;
+    const ativo=document.querySelector('.screen.active')?.id;
+    if(ativo==='screen-dashboard'||ativo==='screen-roteiro'){el.style.display='none';return;}
+    const h=roteiroGet().barraHTML();
+    el.style.display=h?'':'none';
+    if(el.dataset.h!==h){el.innerHTML=h;el.dataset.h=h;}
+  }catch(e){}
+}
+function roteiroBarraClick(ev){const b=ev.target.closest('button');if(!b)return;if(b.dataset.rtgo)showScreen('roteiro');}
+function roteiroFecharDia(){try{roteiroGet().fecharDia();}catch(e){console.warn(e);}}
 function roteiroBadgeRender(){
   try{
     const b=document.getElementById('roteiro-badge');if(!b)return;
@@ -7835,7 +7860,7 @@ function qaOf(id){let q=0,a=0;const d=st.s[id];if(d){q+=+d.q||0;a+=+d.a||0}
  Object.values(st.r[id]||{}).forEach(x=>{q+=+x.q||0;a+=+x.a||0});return{q,a}}
 const pc=(a,q)=>q?Math.round(a/q*100):null;
 const pcls=p=>p==null?'':p>=80?'rt-good':p>=70?'rt-mid':'rt-bad';
-function toggle(id){if(st.s[id])delete st.s[id];else st.s[id]={d:today()};save();render()}
+function toggle(id){if(st.s[id])delete st.s[id];else{st.s[id]={d:today()};encerrarAgora(id)}save();render()}
 function toggleKnown(id){st.k=st.k||{};if(st.k[id])delete st.k[id];else st.k[id]=1;save();render()}
 function setQA(id,f,v,n){const vazio=v==='';v=Math.max(0,parseInt(v,10)||0);const pôr=(o)=>{if(vazio)delete o[f];else o[f]=v};
  if(n){st.r[id]=st.r[id]||{};st.r[id][n]=st.r[id][n]||{d:today()};pôr(st.r[id][n])}
@@ -7859,7 +7884,7 @@ function card(s,opts={}){const d=done(s.id);const [mn,mc]=MAT[s.m];const kn=s.k=
  <div class="rt-title">${esc(s.t)}</div>
  <div class="rt-meta">${when}${s.k==='c'&&s.gn?esc(s.gn):''}${via}${d?` · feito em ${fmt(d.d)}`:''}</div>
  ${revs}${rec&&!d?`<div class="rt-recipe">Tempo: ${esc(rec)}</div>`:''}
- ${qaHTML(s.id,d)}${kbtn?`<div class="rt-qa">${kbtn}</div>`:''}</div></div>`}
+ ${qaHTML(s.id,d)}${(kbtn||!d)?`<div class="rt-qa">${!d?`<button type="button" class="rt-kn" data-rtago="${esc(s.id)}">${AGORA===s.id?'⏱ Em andamento':'⏱ Estudar agora'}</button>`:''}${kbtn}</div>`:''}</div></div>`}
 function fillerCard(m,min){const [mn,mc]=MAT[m];
  return `<div class="rt-card"><div></div><div><div><span class="rt-tag ${mc}">${esc(mn)} · ${dur(min)}</span><span class="rt-tag rt-t-oth">Tempo livre ganho</span></div><div class="rt-title">Conteúdo adiantado: use em questões dos pontos fracos</div><div class="rt-meta">Veja a aba Desempenho para escolher o assunto.</div></div></div>`}
 function revCard(x){const s=x.s;const [mn,mc]=MAT[s.m];const late=x.due<ui.date;
@@ -7929,7 +7954,7 @@ function vDesemp(){compute();const dn=ALL.filter(s=>done(s.id));const mins=dn.re
  if(over.length)h+=`<div class="rt-note rt-bad">Atrasado: ${over.map(m=>`${MAT[m][0]} (${PLAN.over[m]} itens passam de ${fmt(END)})`).join(', ')}. Adiante pela aba Hoje ou marque "Só revisar" no que você já domina.</div>`;
  const groups={};[...MORDER.flatMap(m=>ITEMS[m]),...EXT].filter(s=>s.k==='c').forEach(s=>{const k=s.m+'|'+s.g;groups[k]=groups[k]||{m:s.m,gn:s.gn,q:0,a:0};const x=qaOf(s.id);groups[k].q+=x.q;groups[k].a+=x.a});
  const weak=Object.values(groups).filter(g=>g.q>=10&&pc(g.a,g.q)<70).sort((x,y)=>pc(x.a,x.q)-pc(y.a,y.q));
- h+=`<h2>Pontos fracos</h2>`+(weak.length?`<div class="rt-tbox"><table><thead><tr><th>Assunto</th><th>Matéria</th><th class="rt-n">Questões</th><th class="rt-n">Acerto</th></tr></thead><tbody>${weak.map(g=>`<tr><td>${esc(g.gn)}</td><td>${MAT[g.m][0]}</td><td class="rt-n">${g.q}</td><td class="rt-n rt-bad">${pc(g.a,g.q)}%</td></tr>`).join('')}</tbody></table></div><div class="rt-note">Use o tempo livre ganho, as sessões de revisão por questões e a hora de domingo primeiro nesses grupos.</div>`:`<div class="rt-empty">Aparece aqui todo grupo com 10 questões ou mais e acerto abaixo de 70%.</div>`);
+ h+=`<h2>Pontos fracos</h2>`+(weak.length?`<div class="rt-tbox"><table><thead><tr><th>Assunto</th><th>Matéria</th><th class="rt-n">Questões</th><th class="rt-n">Acerto</th><th></th></tr></thead><tbody>${weak.map(g=>`<tr><td>${esc(g.gn)}</td><td>${MAT[g.m][0]}</td><td class="rt-n">${g.q}</td><td class="rt-n rt-bad">${pc(g.a,g.q)}%</td><td class="rt-n"><button type="button" class="rt-kn rt-sm" data-rttrein="${esc(g.gn)}">Treinar</button></td></tr>`).join('')}</tbody></table></div><div class="rt-note">Use o tempo livre ganho, as sessões de revisão por questões e a hora de domingo primeiro nesses grupos.</div>`:`<div class="rt-empty">Aparece aqui todo grupo com 10 questões ou mais e acerto abaixo de 70%.</div>`);
  const sims=FIXED.filter(s=>s.k==='s');
  h+=`<h2>Simulados deste cronograma</h2><div class="rt-tbox"><table><thead><tr><th>Simulado</th><th class="rt-n">Data</th><th class="rt-n">Acertos</th><th class="rt-n">Aproveitamento</th></tr></thead><tbody>${sims.map(s=>{const d=st.s[s.id];const p=d&&d.q?pc(+d.a||0,+d.q):null;return `<tr><td>${esc(s.t.split(':')[0])}</td><td class="rt-n">${fmt(s.d)}</td><td class="rt-n">${d&&d.q?`${d.a??0}/${d.q}`:'—'}</td><td class="rt-n ${pcls(p)}">${p==null?'—':p+'%'}</td></tr>`}).join('')}</tbody></table></div>`;
  return h}
@@ -7944,8 +7969,54 @@ function rtSync(){
   if(o.plan!=='geral')o.plan='ebserh';
   st=o;
 }
-function save(){saveDB();roteiroCardRender();roteiroBadgeRender();}
-function atrasadas(){rtSync();return revDue(addD(today(),-1)).length;}
+let AGORA=null;
+function save(){saveDB();roteiroCardRender();roteiroBadgeRender();roteiroBarraRender();}
+// memo: o estado do roteiro é pequeno, mas compute() varre ~200 itens; só refaz se algo mudou
+let memoK=null,memo={};
+function chave(){rtSync();return today()+'|'+st.plan+'|'+JSON.stringify([st.s,st.r,st.k]);}
+function memoDe(nome,fn){const k=chave();if(memoK!==k){memoK=k;memo={};}if(!(nome in memo))memo[nome]=fn();return memo[nome];}
+function atrasadas(){return memoDe('atr',()=>{if(P.key!==st.plan)loadPlan();return revDue(addD(today(),-1)).length});}
+function encerrarAgora(id){
+  if(AGORA!==id)return;AGORA=null;
+  try{if(typeof ftGetElapsed==='function'&&ftGetElapsed()>=10){if(ftRunning)floatTimerToggle();floatTimerSave();}}catch(e){}
+}
+function estudarAgora(id){
+  rtSync();
+  try{
+    AGORA=id;
+    if(!ftRunning&&!(ftAccumulated>0)){floatTimerOpen();floatTimerToggle();}
+    else if(!ftRunning){floatTimerOpen();}
+    toast('⏱ Cronômetro rodando. Ao marcar o item como feito, o tempo é salvo.','var(--green)');
+  }catch(e){toast('Abra o cronômetro de sessão para contar o tempo.','var(--orange)');}
+  render();roteiroCardRender();
+}
+function fecharDia(){
+  rtSync();if(P.key!==st.plan)loadPlan();compute();
+  const T=today(),d=T<START?START:T;
+  const it=itensDoDia(d),fe=it.filter(x=>x.s&&done(x.s.id)),sobra=it.filter(x=>x.s&&!done(x.s.id));
+  const dias=atividades()[T]||{n:0,q:0,a:0};const p=pc(dias.a,dias.q);
+  const revs=revDue(d),amanha=addD(d,1);
+  const prox=(PLAN.byDate[amanha]||[]).filter(x=>x.s).slice(0,5);
+  let h=`<div class="rt-fd"><p><b>${fe.length} de ${fe.length+sobra.length}</b> feitos hoje${dias.q?` · ${dias.q} questões${p!=null?` · ${p}% de acerto`:''}`:''}.</p>`;
+  h+=sobra.length?`<p><b>Ficou para amanhã (${sobra.length}):</b></p><ul>${sobra.map(x=>`<li>${esc(MAT[x.s.m][0])}: ${esc(x.s.t)}</li>`).join('')}</ul><p class="rt-mini">Não precisa remarcar: a fila de cada matéria anda sozinha e o que sobrou aparece primeiro amanhã.</p>`:`<p>Nada sobrou. 🎉</p>`;
+  if(revs.length)h+=`<p>🔔 <b>${revs.length}</b> revis${revs.length>1?'ões pendentes':'ão pendente'} (${revs.filter(x=>x.due<d).length} atrasada${revs.filter(x=>x.due<d).length===1?'':'s'}).</p>`;
+  if(prox.length)h+=`<p><b>Amanhã (${wday(amanha)} ${fmt(amanha)}):</b></p><ul>${prox.map(x=>`<li>${esc(MAT[x.s.m][0])}: ${esc(x.s.t)}</li>`).join('')}</ul>`;
+  h+=`</div>`;
+  openModal('🌙 Fechar o dia',h);
+}
+function barraHTML(){
+  return memoDe('barra',()=>{
+    if(P.key!==st.plan)loadPlan();compute();
+    const T=today();if(T>END)return '';
+    const d=T<START?START:T;
+    const it=itensDoDia(d).filter(x=>!x.livre);
+    const fe=it.filter(x=>x.s&&done(x.s.id)).length;
+    const revs=revDue(d),atr=revs.filter(x=>x.due<d).length;
+    const rt=ritmo(),dif=rt.geral.fe-rt.geral.esp;
+    const rc=T<START?'':dif<0?`<span class="rt-chip rt-chip-bad">${dif} atrasado${dif<-1?'s':''}</span>`:dif>0?`<span class="rt-chip rt-chip-ok">+${dif} adiantado${dif>1?'s':''}</span>`:`<span class="rt-chip">no ritmo</span>`;
+    return `<span class="rt-barra-t">🧭 Roteiro</span><span class="rt-chip ${fe===it.length&&it.length?'rt-chip-ok':''}">${fe}/${it.length} hoje</span>${revs.length?`<span class="rt-chip ${atr?'rt-chip-bad':'rt-chip-mid'}">🔔 ${revs.length}${atr?` · ${atr} atrasada${atr>1?'s':''}`:''}</span>`:''}${rc}<button type="button" class="rt-card-go" data-rtgo="1">Abrir ›</button>`;
+  });
+}
 // atividade registrada por dia (itens feitos e revisões), para sequência e evolução semanal
 function atividades(){
   const dias={};const add=(d,q,a)=>{if(!d)return;const x=dias[d]=dias[d]||{n:0,q:0,a:0};x.n++;x.q+=+q||0;x.a+=+a||0};
@@ -7967,10 +8038,11 @@ function itensDoDia(d){const T=today();const out=[];
   else ALL.filter(s=>CM().includes(s.m)&&done(s.id)&&done(s.id).d===d).forEach(s=>out.push({s,min:s.min??90}));
   FIXED.filter(s=>s.d===d).forEach(s=>out.push({s,min:s.min??90}));
   return out}
-function cardHTML(){
+function cardHTML(){return memoDe('card',cardHTML0);}
+function cardHTML0(){
   rtSync();if(P.key!==st.plan)loadPlan();compute();
   const T=today();
-  const link=`<button type="button" class="rt-card-go" data-rtgo="1">Abrir roteiro ›</button>`;
+  const link=`<button type="button" class="rt-card-go" data-rtfd="1">🌙 Fechar o dia</button><button type="button" class="rt-card-go" data-rtgo="1">Abrir roteiro ›</button>`;
   const cab=`<div class="dash-head"><div class="sec-title dash-sec">🧭 Roteiro de hoje</div><span class="rt-card-plano">${esc(P.name)}</span>${link}</div>`;
   if(T>END)return cab+`<div class="rt-card-vazio">O plano terminou em ${fmt(END)}. Abra o roteiro para rever o desempenho.</div>`;
   const d=T<START?START:T;
@@ -8005,6 +8077,13 @@ function extraRitmo(){
    +MORDER.map(m=>{const x=rt[m];const df=x.fe-x.esp;const pct=x.total?Math.round(x.fe/x.total*100):0;
      return `<tr><td>${MAT[m][0]}</td><td><div class="rt-row"><div class="rt-bar"><i style="width:${pct}%"></i></div><span class="rt-mini">${x.fe}/${x.total}</span></div></td><td class="rt-n">${x.esp}</td><td class="rt-n ${df<0?'rt-bad':df>0?'rt-good':''}">${T<START?'—':df===0?'em dia':df>0?`+${df}`:df}</td></tr>`}).join('')
    +`</tbody></table></div>`;
+  // mapa de calor: um quadradinho por dia do plano (colunas = semanas)
+  {const at=atividades();let cel='';
+   for(let w=0;w<P.weeks;w++)for(let i=0;i<7;i++){const dd=addD(START,w*7+i);const n=(at[dd]||{}).n||0;
+     const prev=((PLAN.byDate[dd]||[]).filter(x=>x.s).length)>0;
+     const nv=n>=4?4:n>=3?3:n>=2?2:n>=1?1:0;
+     cel+=`<i class="rt-hc rt-hc${nv}${dd===T?' rt-hoje':''}${dd>T&&prev?' rt-prev':''}${dd>END?' rt-fora':''}" title="${wday(dd)} ${fmt(dd)}: ${n} marcado${n===1?'':'s'}${FER[dd]?' · '+FER[dd]:''}"></i>`}
+   h+=`<h2>Mapa de calor do plano</h2><div class="rt-heat" style="grid-template-rows:repeat(7,16px)">${cel}</div><div class="rt-mini" style="margin-top:6px">Cada coluna é uma semana (seg a dom). Mais escuro = mais itens marcados no dia; contorno = dia com estudo previsto.</div>`}
   // evolução por semana: itens feitos, questões e acerto, para ver tendência
   const dias=atividades();const sem={};
   Object.keys(dias).forEach(dd=>{if(dd<START)return;const w=weekOf(dd);const x=sem[w]=sem[w]||{n:0,q:0,a:0};x.n+=dias[dd].n;x.q+=dias[dd].q;x.a+=dias[dd].a});
@@ -8034,12 +8113,15 @@ ROOT.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)retur
  else if(b.dataset.rev)toggleRev(b.dataset.rev,b.dataset.n);
  else if(b.dataset.day!=null){const n=+b.dataset.day;ui.date=n===0?clampDate(today()):clampDate(addD(ui.date,n));render()}
  else if(b.dataset.wk){ui.week=Math.min(P.weeks,Math.max(1,ui.week+(+b.dataset.wk)));render()}
- else if(b.dataset.fil){ui.filter=b.dataset.fil;render()}});
+ else if(b.dataset.fil){ui.filter=b.dataset.fil;render()}
+ else if(b.dataset.rtago)estudarAgora(b.dataset.rtago);
+ else if(b.dataset.rttrein){toast('Treine questões de: '+b.dataset.rttrein,'var(--accent)');showScreen('simgeral')}
+ else if(b.dataset.rtfd)fecharDia()});
 ROOT.addEventListener('change',e=>{const t=e.target;rtSync();
  if(t.id==='dpick'&&t.value){ui.date=clampDate(t.value);render()}
  else if(t.id==='wsel'){ui.week=+t.value;render()}
  else if(t.dataset.qa){setQA(t.dataset.qa,t.dataset.f,t.value,t.dataset.n);render()}});
-return{render,cardHTML,atrasadas,
+return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,
   alternar(id){rtSync();if(P.key!==st.plan)loadPlan();toggle(id)},
   alternarRev(id,n){rtSync();toggleRev(id,n)}};
 }
@@ -9388,6 +9470,7 @@ function showScreen(name){
   if(name==='conquistas')renderConquistasScreen();
   if(name==='plano')renderPlanoAssunto();
   if(name==='roteiro')renderRoteiro();
+  roteiroBarraRender();
   if(name==='sala')renderSalaMapaScreen();
   if(name==='admin'){adminSearchUsers();adminLoadBackups();}
   if(name==='mapaeditor')renderMapEditor();
@@ -27652,7 +27735,7 @@ function renderDashboardInterno(){
   renderBackupBadge(); // o dia pode ter virado com a aba aberta
   renderRenewalBanner();
   dashFaixaHojeRender();
-  roteiroCardRender();roteiroBadgeRender();
+  roteiroCardRender();roteiroBadgeRender();roteiroBarraRender();
   const today=todayStr();
   let totBoss=0,totMini=0,totRevDone=0,totRevOver=0,p30=0,p70=0,p100=0;
   const kingdoms=[];
