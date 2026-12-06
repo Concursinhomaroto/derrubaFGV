@@ -6222,7 +6222,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v324';
+const APP_VERSION='v325';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -7850,6 +7850,7 @@ function roteiroCardClick(ev){
   else if(b.dataset.rtgo){showScreen('roteiro');}
   else if(b.dataset.rtago){r.estudarAgora(b.dataset.rtago);}
   else if(b.dataset.rtfd){roteiroFecharDia();}
+  else if(b.dataset.rtgran){r.gran(b.dataset.rtgran);}
 }
 function roteiroCardRender(){
   try{
@@ -7869,6 +7870,10 @@ function roteiroBarraRender(){
   }catch(e){}
 }
 function roteiroBarraClick(ev){const b=ev.target.closest('button');if(!b)return;if(b.dataset.rtgo)showScreen('roteiro');}
+function roteiroGran(id){try{roteiroGet().gran(id);}catch(e){console.warn(e);}}
+function roteiroGranCopiar(t){try{navigator.clipboard.writeText(t).then(()=>toast('📋 Copiado: '+t,'var(--green)'),()=>toast('Copie manualmente: '+t));}catch(e){toast('Copie manualmente: '+t);}}
+function roteiroGranSalvarModelo(){const v=(document.getElementById('rt-gran-modelo')||{}).value||'';rtGranModelo(v.trim());toast(v.trim()?'Modelo do link salvo.':'Modelo removido.','var(--green)');closeModal();}
+function rtGranModelo(v){if(!db.roteiro)db.roteiro={};if(v)db.roteiro.granUrl=v;else delete db.roteiro.granUrl;saveDB();}
 function roteiroFecharDia(){try{roteiroGet().fecharDia();}catch(e){console.warn(e);}}
 function roteiroBadgeRender(){
   try{
@@ -7968,7 +7973,7 @@ function card(s,opts={}){const d=done(s.id);const [mn,mc]=MAT[s.m];const kn=s.k=
  <div class="rt-title">${esc(s.t)}</div>
  <div class="rt-meta">${when}${s.k==='c'&&s.gn?esc(s.gn):''}${via}${d?` · feito em ${fmt(d.d)}`:''}</div>
  ${revs}${rec&&!d?`<div class="rt-recipe">Tempo: ${esc(rec)}</div>`:''}
- ${qaHTML(s.id,d)}${(kbtn||!d)?`<div class="rt-qa">${!d?`<button type="button" class="rt-kn" data-rtago="${esc(s.id)}">${AGORA===s.id?'⏱ Em andamento':'⏱ Estudar agora'}</button>`:''}${kbtn}</div>`:''}</div></div>`}
+ ${qaHTML(s.id,d)}${(kbtn||!d||s.k==='r')?`<div class="rt-qa">${!d?`<button type="button" class="rt-kn" data-rtago="${esc(s.id)}">${AGORA===s.id?'⏱ Em andamento':'⏱ Estudar agora'}</button>`:''}${s.k==='c'||s.k==='r'?`<button type="button" class="rt-kn" data-rtgran="${esc(s.id)}">🔗 Gran Questões</button>`:''}${kbtn}</div>`:''}</div></div>`}
 function fillerCard(m,min){const [mn,mc]=MAT[m];
  return `<div class="rt-card"><div></div><div><div><span class="rt-tag ${mc}">${esc(mn)} · ${dur(min)}</span><span class="rt-tag rt-t-oth">Tempo livre ganho</span></div><div class="rt-title">Conteúdo adiantado: use em questões dos pontos fracos</div><div class="rt-meta">Veja a aba Desempenho para escolher o assunto.</div></div></div>`}
 function revCard(x){const s=x.s;const [mn,mc]=MAT[s.m];const late=x.due<ui.date;
@@ -8074,6 +8079,28 @@ function estudarAgora(id){
   }catch(e){toast('Abra o cronômetro de sessão para contar o tempo.','var(--orange)');}
   render();roteiroCardRender();
 }
+// Gran Questões: o endereço dos filtros não é público/estável, então o app mostra os filtros do tema
+// (banca, cargo, disciplina, assunto), copia o assunto e abre o site. Se você colar um endereço já
+// filtrado com {assunto}, {disciplina} e {banca}, o botão abre direto com tudo preenchido.
+const GRAN_BASE='https://questoes.grancursosonline.com.br/';
+const GRAN_DISC={esp:'Enfermagem',ext:'Enfermagem',sus:'Legislação do SUS / Saúde Pública',por:'Língua Portuguesa',leg:'Legislação'};
+function granFiltros(s){
+  const banca=P.key==='ebserh'?'FGV':'';
+  const assunto=String(s.t||'').split(':')[0].replace(/^Revisão por questões\s*/i,'').trim()||s.gn||s.t;
+  return{banca,cargo:'Enfermeiro',disciplina:GRAN_DISC[s.m]||'',assunto,detalhe:s.t,grupo:s.gn||''};
+}
+function gran(id){
+  rtSync();const s=ALL.find(x=>x.id===id);if(!s)return;
+  const f=granFiltros(s),mod=st.granUrl||'';
+  const url=mod?mod.replace(/\{assunto\}/g,encodeURIComponent(f.assunto)).replace(/\{disciplina\}/g,encodeURIComponent(f.disciplina)).replace(/\{banca\}/g,encodeURIComponent(f.banca)).replace(/\{cargo\}/g,encodeURIComponent(f.cargo)):GRAN_BASE;
+  const lin=(r,v)=>v?`<tr><td style="padding:4px 8px;color:var(--muted)">${r}</td><td style="padding:4px 8px"><b>${esc(v)}</b> <button type="button" class="rt-kn rt-sm" onclick="roteiroGranCopiar(${esc(JSON.stringify(v)).replace(/&quot;/g,'&#34;')})">Copiar</button></td></tr>`:'';
+  openModal('🔗 Gran Questões — '+esc(f.assunto),`<div class="rt-fd"><p>Filtros para este tema:</p><table style="width:100%">${lin('Banca',f.banca)}${lin('Cargo',f.cargo)}${lin('Disciplina',f.disciplina)}${lin('Assunto',f.assunto)}</table>
+  <p style="margin-top:10px"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${mod?'Abrir com os filtros':'Abrir o Gran Questões'} ↗</a></p>
+  <details style="margin-top:10px"><summary>Link com filtros já preenchidos (opcional)</summary>
+  <p class="rt-mini">No Gran Questões, aplique os filtros de um tema, copie o endereço do navegador e cole aqui. Troque o trecho do assunto por <b>{assunto}</b> (e, se houver, a banca por <b>{banca}</b> e a disciplina por <b>{disciplina}</b>).</p>
+  <input id="rt-gran-modelo" type="text" value="${esc(mod)}" placeholder="https://questoes.grancursosonline.com.br/...{assunto}..." style="width:100%;padding:8px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px">
+  <p><button type="button" class="rt-kn rt-sm" onclick="roteiroGranSalvarModelo()">Salvar modelo</button></p></details></div>`);
+}
 function fecharDia(){
   rtSync();if(P.key!==st.plan)loadPlan();compute();
   const T=today(),d=T<START?START:T;
@@ -8145,7 +8172,7 @@ function cardHTML0(){
   h+=`<div class="rt-card-lista">`+(vis.map(x=>{
     if(x.livre)return `<div class="rt-card-it rt-card-livre"><span></span><div><span class="rt-tag ${MAT[x.m][1]}">${esc(MAT[x.m][0])} · ${dur(x.min)}</span> tempo livre: questões dos pontos fracos</div></div>`;
     const s=x.s,ok=!!done(s.id),[mn,mc]=MAT[s.m];
-    return `<div class="rt-card-it ${ok?'rt-ok':''}"><button type="button" class="rt-chk rt-chk-p" aria-pressed="${ok}" aria-label="Marcar como feito: ${esc(s.t)}" data-rtc="${esc(s.id)}">${CHK}</button><div><span class="rt-tag ${mc}">${esc(mn)} · ${dur(x.min)}</span> <span class="rt-card-t">${esc(s.t)}</span></div></div>`}).join('')
+    return `<div class="rt-card-it ${ok?'rt-ok':''}"><button type="button" class="rt-chk rt-chk-p" aria-pressed="${ok}" aria-label="Marcar como feito: ${esc(s.t)}" data-rtc="${esc(s.id)}">${CHK}</button><div><span class="rt-tag ${mc}">${esc(mn)} · ${dur(x.min)}</span> <span class="rt-card-t">${esc(s.t)}</span> <button type="button" class="rt-card-go" data-rtgran="${esc(s.id)}" title="Questões deste tema no Gran Questões">🔗 Questões</button></div></div>`}).join('')
     ||`<div class="rt-card-vazio">Nada planejado para hoje.</div>`)
     +(itens.length>vis.length?`<div class="rt-card-mais">+${itens.length-vis.length} no roteiro</div>`:'')+`</div>`;
   h+=`<div class="rt-card-sem"><div class="rt-bar"><i style="width:${Math.min(100,Math.round(sm.mins/990*100))}%"></i></div><span class="rt-mini">semana ${sm.w}: ${(sm.mins/60).toFixed(1).replace('.',',')}h de 16,5h</span></div>`;
@@ -8199,13 +8226,14 @@ ROOT.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)retur
  else if(b.dataset.wk){ui.week=Math.min(P.weeks,Math.max(1,ui.week+(+b.dataset.wk)));render()}
  else if(b.dataset.fil){ui.filter=b.dataset.fil;render()}
  else if(b.dataset.rtago)estudarAgora(b.dataset.rtago);
+ else if(b.dataset.rtgran)gran(b.dataset.rtgran);
  else if(b.dataset.rttrein){toast('Treine questões de: '+b.dataset.rttrein,'var(--accent)');showScreen('simgeral')}
  else if(b.dataset.rtfd)fecharDia()});
 ROOT.addEventListener('change',e=>{const t=e.target;rtSync();
  if(t.id==='dpick'&&t.value){ui.date=clampDate(t.value);render()}
  else if(t.id==='wsel'){ui.week=+t.value;render()}
  else if(t.dataset.qa){setQA(t.dataset.qa,t.dataset.f,t.value,t.dataset.n);render()}});
-return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,
+return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,gran,
   alternar(id){rtSync();if(P.key!==st.plan)loadPlan();toggle(id)},
   alternarRev(id,n){rtSync();toggleRev(id,n)}};
 }
