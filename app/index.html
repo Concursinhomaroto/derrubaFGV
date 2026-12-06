@@ -6222,7 +6222,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v323';
+const APP_VERSION='v324';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -6909,7 +6909,10 @@ function maybeBackupDB(){
     }
     const slot=backupEscolherSlot(meta);
     return userRef(BKP_SIG+'/'+slot).once('value').then(snapSig=>{
-      const dados=sanitizeForFirebase(db);
+      // Sem acervo, provas, histórico e dicas: eles têm nó próprio (vdn_acervoz etc.) e são o que mais
+      // pesa. Mandar tudo isso na cópia diária era o que estourava o tempo/limite do envio.
+      const {acervo:_a,provasArquivo:_p,hist:_h,dicas:_d,...dbLeve}=db;
+      const dados=sanitizeForFirebase(dbLeve);
       const {updates}=backupMontarDelta(slot,dados,snapSig.val());
       // Os modelos anteriores saem junto na primeira vez, liberando o espaço que motivou
       // a mudança. Depois o nó de meta antigo não existe mais e isso não roda de novo.
@@ -7235,6 +7238,7 @@ function abrirDetalhesBackupInterno(){
       ${dias<=0?' <span style="color:var(--green-t);font-weight:700">(hoje)</span>':dias>3?` <span style="color:var(--red-t);font-weight:700">(há ${dias} dias)</span>`:` <span style="color:var(--orange-t);font-weight:700">(há ${dias} dia${dias>1?'s':''})</span>`}</p>`;
   }
   const bErr=backupLerErro();
+  corpo+=`<p style="margin:0 0 6px;font-size:11px;color:var(--muted)">App ${APP_VERSION}</p>`;
   if(bErr)corpo+=`<p style="margin:0 0 10px;font-size:12.5px;color:var(--red-t)">⚠️ Última tentativa falhou (${new Date(bErr.ts).toLocaleString('pt-BR')}): <b>${escapeHtml(bErr.msg)}</b></p>`;
   openModal('🛡️ Cópia de segurança',`
     ${corpo}
@@ -7266,17 +7270,21 @@ function forcarBackupAgora(){
   try{localStorage.removeItem(BKP_LOCAL_DIA);localStorage.setItem(BKP_ESTUDO_DIA,todayStr());}catch(e){}
   backupFailedThisSession=false;
   backupCheckInFlight=false;
+  try{localStorage.removeItem(BKP_ERRO_LS);}catch(e){}
   setBackupEstado('checando');
-  toast('Gravando cópia de segurança...');
+  toast('Gravando cópia de segurança... pode levar um minuto.');
   maybeBackupDB();
-  setTimeout(()=>{
+  // espera de verdade pelo fim (antes eram só 2,5 s e, se demorasse, ficava mudo)
+  const t0=Date.now();
+  const vigia=setInterval(()=>{
     if(backupEstado.estado==='ok'&&backupEstado.ultima===todayStr()){
-      toast('✅ Backup de hoje gravado com sucesso.','var(--green)');
-      closeModal();
+      clearInterval(vigia);toast('✅ Backup de hoje gravado com sucesso.','var(--green)');closeModal();
     }else if(backupEstado.estado==='erro'){
-      toast('❌ O backup falhou — veja o motivo no aviso.','var(--red)');
+      clearInterval(vigia);toast('❌ O backup falhou: '+(backupEstado.erro||'motivo desconhecido'),'var(--red)');
+    }else if(Date.now()-t0>120000){
+      clearInterval(vigia);toast('⏳ O backup está demorando mais de 2 minutos. Confira a conexão e tente de novo.','var(--orange)');
     }
-  },2500);
+  },700);
 }
 function adminLoadBackups(){
   renderBackupList('admin-backups-list');
