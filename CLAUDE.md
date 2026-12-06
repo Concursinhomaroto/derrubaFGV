@@ -1,0 +1,89 @@
+# Vale dos Nomeados — guia para o Claude
+
+Plataforma de estudo (PT-BR) para concursos, com foco no Enfermeiro Ebserh/HU Brasil (banca FGV).
+Dono do projeto: Leonardo. Responda sempre em português, direto, sem enrolação.
+
+## Autorização permanente
+O usuário autorizou: **"Você pode comitar tudo! Não precisa perguntar."** Isso vale para commit, push, abrir PR e
+fazer merge (squash) na branch base. Não crie PR sem que o trabalho esteja pronto e testado.
+
+## Estrutura
+- `app/index.html` — **o app inteiro em um arquivo só** (~39 mil linhas: HTML, CSS e JS vanilla). Quase tudo é aqui.
+- `sw.js` — service worker (cache do "shell"). HTML é rede-primeiro.
+- `firebase.rules.json` — regras do Realtime Database (`users/$uid` aceita escrita do dono em qualquer filho).
+- Branch base: `claude/vale-nomeados-refactor-j08emy`. Repositório: `Concursinhomaroto/valedosnomeados`.
+- Outros HTMLs na raiz (landing, termos, concursos por banca) são páginas públicas, não o app.
+
+## Fluxo de trabalho (sempre)
+1. `git fetch` e `git checkout -B <branch-nova> origin/claude/vale-nomeados-refactor-j08emy`.
+2. Editar. Em arquivo grande, usar script Python com `assert h.count(trecho)==1` antes de cada troca
+   (evita trocar no lugar errado ou duplicar). Âncoras repetidas já causaram bug.
+3. **Subir a versão nas DUAS pontas, sempre juntas**: `const APP_VERSION='vNNN'` em `app/index.html` e
+   `CACHE_NAME = 'vdn-shell-vNNN'` em `sw.js`. O app compara os dois para se atualizar sozinho (iPad antigo).
+4. Testar no navegador (ver abaixo) antes de publicar.
+5. Commit, push, PR, merge squash. Sem a CLI `gh pr`: use `gh api repos/.../pulls` (REST). Se der "merge conflicts"
+   porque a branch já foi squash-mergeada antes, crie branch nova a partir da base ou use `git merge -s ours`.
+6. Mensagens de commit e PR terminam com as linhas de atribuição pedidas pela sessão.
+
+## Como testar
+- Playwright/Chromium já instalado. Bloquear rede externa: `page.route(/firebase|gstatic|jsdelivr|googletagmanager|cdnjs|emailjs|fonts\./, r=>r.abort())`.
+- Abrir `file:///.../app/index.html`, esperar ~2 s, chamar `applyDefaults()` e depois as funções/telas.
+- **Sempre checar `pageerror`.** Um erro de sintaxe (ex.: `const` declarada duas vezes depois de merge) derruba o
+  app inteiro: foi o que deixou o iPad preso em "Verificando sessão...".
+- Para sync entre dois aparelhos: simular com um Firebase falso em memória (dois clientes lógicos).
+- Screenshots: olhar de verdade (claro, escuro, 390 px de largura).
+
+## Arquitetura de dados e sincronização (as armadilhas)
+- Estado em `db` (objeto global). `saveDB()` → debounce 0,8 s → `saveFlush()` → manda o diff para o Firebase
+  (`users/{uid}/vdn_v1`, via `syncGravarDoDb` contra `syncBase`) e agenda a cópia local.
+- **Cópia local (IndexedDB) tem espera de 15 s** (`gravarCacheLocal` → `cacheLocalDescarregar`) e grava na hora ao
+  esconder/fechar a página. Antes era a cada save e custava ~100 ms por vez.
+- Abertura "pela cópia local" (modo econômico): `abriuCedo`, `servidorVisto`, `nuvemPendente`, `lmLocalNoBoot`,
+  `vigiar('lastModified')`, `irAoVivo`, `ligarOuvinteCompleto`.
+- **`lastModified` não prova igualdade** (o último a gravar sobrescreve, e qualquer saveDB muda). Por isso existe o
+  carimbo por aparelho `vdn_sync/<deviceId>` (`SYNC_DEVICE_ID`, `syncCarimbar`, `syncVigiarCarimbos`, vistos em
+  `localStorage vdn_sync_seen`). `syncRevalidar` (volta do segundo plano/online/ciclo de 90 s) também consulta os carimbos.
+- Safari/iPad: socket morto após dormir → `goOffline/goOnline` em `syncRevalidar`. PWA antigo → `appConferirVersao`.
+- Estatísticas de tempo mescladas por máximo (`estatJuntar`), protegidas por `tmAjustesNovos` para não ressuscitar
+  tempo removido à mão. **Risco conhecido, não corrigido:** dois aparelhos estudando ao mesmo tempo sem se verem
+  perdem o tempo de um (contadores absolutos). Existe patch proposto (somar deltas) que ainda não foi aplicado.
+- Tempo: `db.sessions[data]`, `lifetimeSeconds`, `kingdomSeconds`, `subTotalSeconds`, `times`, cronômetro livre
+  (`ftRunning`, `floatTimerSave`), ajuste manual (`abrirTempoManual`, `db.tempoAjustes`), pausa de cronômetro esquecido.
+- Firebase não aceita `undefined`: apagar a chave em vez de gravar `undefined`.
+- Acervo de questões é salvo à parte (gzip em fatias, `vdn_acervoz`) e **não entra** no registro principal nem no backup.
+- Redesenho por snapshot remoto é agrupado em 1 s (`redesenharComDadosNovos2`).
+
+## Backup
+- Duas cópias rotativas (`vdn_v1_bkp/a|b`, meta em `vdn_v1_bkpMeta`, assinaturas em `vdn_v1_bkpSig`). Uma por dia, ao
+  iniciar o estudo (`estudoDoDiaIniciou`) ou se estiver parado há 2+ dias. Envio **em lotes de ~1,5 MB**, e a data só
+  entra na meta no fim. Sem acervo/provas/histórico/dicas. Erro da última tentativa fica em `localStorage vdn_bkp_erro`
+  e aparece no modal; o modal mostra a versão do app. `forcarBackupAgora` espera até 2 min e mostra o erro real.
+
+## Roteiro (cronograma de 16 semanas) — `db.roteiro`
+- Tela `screen-roteiro` + card "Roteiro de hoje" no topo da coluna direita do Painel + barra fixa de ritmo + selo no menu.
+- Dados do plano num `<script type="application/json" id="roteiro-dados">`; mapa de links do Gran em `id="roteiro-gran"`.
+- Código em um bloco `roteiroMontar()` (fecha o estado em `st = db.roteiro`: `{s, r, k, plan, granUrl?}`). Todas as classes
+  CSS são prefixadas `rt-` (não colidir com o resto). Cálculo memoizado (`memoDe`) por chave do estado + dia.
+- Dois planos: `ebserh` (FGV, 16 semanas, começa 07/12/2026) e `geral`. Revisões 1/7/30 dias; "só revisar" = 7/30.
+- Não confundir com `db.cronograma` (Agenda por hora), que é outro sistema.
+- **Gran Questões:** cada tema liga a páginas de assunto `https://questoes.grancursosonline.com.br/questoes-de-concursos/<slug>`.
+  Mapeamento por semelhança de nome a partir do sitemap público, corrigido à mão, 291 páginas verificadas (200).
+  A lista de questões é protegida por Cloudflare para robôs (só o navegador do usuário abre). Banca não vai na URL:
+  FCC, FGV, CEBRASPE, IDECAN, AOCP ficam como botões de copiar. O usuário tem conta no Gran (nunca pedir login/senha).
+
+## Painel (dashboard) — layout
+- Grade de duas colunas (`.dash-col-hoje` e `.dash-diag`), equilibradas por `dashBalancear()`. O card do roteiro fica no
+  topo da coluna direita para não deixar vazio embaixo.
+- Preferência do usuário (repetida várias vezes): **compacto, organizado, sem espaço vazio, sem blocos duplicados**,
+  e botões de ferramenta agrupados (Tempo manual, Sincronizar, backup no canto direito do título).
+
+## Desempenho (medido, iPad ≈ 4x mais lento)
+- Maiores custos: `renderFlashcardsScreen` (~530 ms com 6000 cards), `renderDashboard` (~250 ms), `structuredClone` do banco.
+- Contagem de flashcards vencidos é memoizada (`fcVencidosContagemCalc`).
+- O monitor de travadas usa `longtask` quando existe; atraso de ~750 ms com aba coberta é throttling do navegador, não travada.
+
+## Estilo
+- Tema claro/escuro via variáveis (`--panel`, `--border`, `--text`, `--muted`, `--accent`, `--green-t`, `--red-t`...).
+  Cores de texto de aviso: usar as variáveis `-t`. Conferir contraste nos dois temas.
+- Comentários em português explicando o **porquê** (a base inteira segue isso).
+- Funções globais usadas por `onclick` precisam ficar no escopo global do script principal.
