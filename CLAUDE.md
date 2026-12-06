@@ -45,8 +45,7 @@ fazer merge (squash) na branch base. Não crie PR sem que o trabalho esteja pron
   `localStorage vdn_sync_seen`). `syncRevalidar` (volta do segundo plano/online/ciclo de 90 s) também consulta os carimbos.
 - Safari/iPad: socket morto após dormir → `goOffline/goOnline` em `syncRevalidar`. PWA antigo → `appConferirVersao`.
 - Estatísticas de tempo mescladas por máximo (`estatJuntar`), protegidas por `tmAjustesNovos` para não ressuscitar
-  tempo removido à mão. **Risco conhecido, não corrigido:** dois aparelhos estudando ao mesmo tempo sem se verem
-  perdem o tempo de um (contadores absolutos). Existe patch proposto (somar deltas) que ainda não foi aplicado.
+  tempo removido à mão. **Soma entre aparelhos (v328):** contadores de tempo (`EST_SOMA_ESC`/`EST_SOMA_MAPA`) vão ao Firebase como `ServerValue.increment(delta)` (`syncSomaOuValor` em `syncGravarDoDb`); no aparelho que recebe, `estatDeltas/estatAplicarDeltas` somam o que mudou localmente. Delta negativo (remoção manual) grava o valor absoluto. Testado em `sim3.js` (T5).
 - Tempo: `db.sessions[data]`, `lifetimeSeconds`, `kingdomSeconds`, `subTotalSeconds`, `times`, cronômetro livre
   (`ftRunning`, `floatTimerSave`), ajuste manual (`abrirTempoManual`, `db.tempoAjustes`), pausa de cronômetro esquecido.
 - Firebase não aceita `undefined`: apagar a chave em vez de gravar `undefined`.
