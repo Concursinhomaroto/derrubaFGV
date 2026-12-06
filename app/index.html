@@ -6029,6 +6029,7 @@ async function loadDB(callback){
     const prevLastPayment=db.lastPaymentAt;
     const prevAccountEmail=db.accountEmail;
     const data=snapshot.val();
+    const somaLocal=firebaseReady?estatDeltas():null;   // o que ESTE aparelho estudou e ainda não subiu (antes de trocar syncBase)
     syncBase=data?syncMapa(data):null;   // o que o servidor tem agora: base do próximo "só o que mudou"
     guardarPlanoDoServidor(data);   // fonte da verdade do plano, antes de db ser tocado
     // Se o celular ficou estudando OFFLINE numa sessão anterior (sem internet
@@ -6060,6 +6061,7 @@ async function loadDB(callback){
         let antes=null;const idsAntes=tmIdsAjustes();
         if(abriuCedo&&!firebaseReady){try{antes=JSON.parse(JSON.stringify(estatRetratoParaJuntar()));}catch(e){}}
         Object.assign(db,data);
+        if(somaLocal)estatAplicarDeltas(somaLocal);
         // Se a nuvem tem um ajuste manual (tempo removido) que este aparelho não viu, a mescla
         // "pelo maior" traria o tempo de volta: nesse caso a nuvem vale.
         if(antes&&!tmAjustesNovos(idsAntes,data)){try{if(estatJuntar(antes)>0)setTimeout(saveDB,0);}catch(e){}}
@@ -6213,7 +6215,7 @@ function vigiasDesligar(){
 // uma aba esquecida aberta não fica baixando o registro a cada questão respondida no celular.
 function irAoVivo(){
   if(ouvinteCompletoLigado||!ligarOuvinteCompleto)return;
-  if(savePendente)saveFlush();   // o que é seu sobe antes de o registro do servidor entrar
+  // Não envia antes: o primeiro registro do servidor entra e o que é daqui é SOMADO por cima (estatDeltas).
   if(document.hidden){aoVivoPendente=true;return;}
   aoVivoPendente=false;
   isSaving=false;                // o primeiro registro que chegar é pra ser lido, não descartado como eco
@@ -6223,7 +6225,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v327';
+const APP_VERSION='v328';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -6262,8 +6264,11 @@ async function syncRevalidar(motivo){
         const sn=await DB_REF.once('value');const data=sn.val();
         if(data&&(outro||(typeof data.lastModified==='number'&&data.lastModified!==db.lastModified&&!lmsEnviados.has(data.lastModified)))){
           if(so)syncGuardarVistos(so);
-          if(savePendente)saveFlush();
-          Object.assign(db,data);applyDefaults();applyPlanGating();
+          // não envia antes (enviaria os números absolutos deste aparelho por cima do que o outro estudou):
+          // soma o que é daqui por cima do que veio do servidor
+          const somaLocal=estatDeltas();
+          Object.assign(db,data);syncBase=syncMapa(data);applyDefaults();applyPlanGating();
+          estatAplicarDeltas(somaLocal);
           try{gravarCacheLocal();}catch(e){}
           redesenharComDadosNovos2();
           toast('☁️ Atualizado com o que você estudou em outro aparelho','var(--green)');
@@ -7411,6 +7416,41 @@ function estatResumo(d){
   const sem=[];for(let i=0;i<7;i++){const k=addDays(hoje,-i);sem.push((q[k]&&q[k].n)||0);}
   const ses=d.sessions||{},sg=Object.keys(ses).reduce((a,k)=>a+(+ses[k]||0),0);
   return{xp:+d.xp||0,life:+d.lifetimeSeconds||0,qn,sem,sg,lm:+d.lastModified||0};
+}
+// SOMA do que este aparelho estudou e ainda não enviou. Os contadores de tempo são números absolutos:
+// quando outro aparelho grava um valor novo e este troca o banco pelo do servidor, o que foi estudado
+// aqui desde o último envio sumia (PC 600 s + iPad 300 s virava 400 s). Agora, antes de trocar, medimos
+// o que mudou aqui em relação ao último retrato do servidor (syncBase) e SOMAMOS depois da troca.
+// Diferença negativa também vale (ajuste manual que remove tempo), com piso em zero.
+const EST_SOMA_ESC=['lifetimeSeconds','xp','totalSessionsCount'];
+const EST_SOMA_MAPA=['kingdomSeconds','subTotalSeconds','sessions'];
+function estatDeltas(){
+  const b=syncBase;if(!b||!firebaseReady)return null;
+  const n=s=>{try{return +JSON.parse(s)||0;}catch(e){return 0;}};
+  const lista=[];
+  EST_SOMA_ESC.forEach(k=>{
+    const e=b[k];const antes=e&&!e.o?n(e.s):0;
+    const d=(+db[k]||0)-antes;if(d)lista.push({k,d});
+  });
+  EST_SOMA_MAPA.forEach(f=>{
+    const o=db[f];if(!o||typeof o!=='object'||Array.isArray(o))return;
+    const e=b[f];const ch=e&&e.o&&e.ch?e.ch:{};
+    Object.keys(o).forEach(c=>{
+      const v=+o[c];if(isNaN(v))return;
+      const d=v-(c in ch?n(ch[c]):0);if(d)lista.push({k:f,c,d});
+    });
+  });
+  return lista.length?lista:null;
+}
+function estatAplicarDeltas(lista){
+  if(!lista||!lista.length)return false;
+  lista.forEach(({k,c,d})=>{
+    if(c===undefined){db[k]=Math.max(0,(+db[k]||0)+d);return;}
+    if(!db[k]||typeof db[k]!=='object'||Array.isArray(db[k]))db[k]={};
+    db[k][c]=Math.max(0,(+db[k][c]||0)+d);
+  });
+  setTimeout(saveDB,0);
+  return true;
 }
 // Junta pelo maior. Devolve quantos números subiram.
 function estatRetratoParaJuntar(){
@@ -8640,6 +8680,21 @@ function syncValorDe(e){
   const o={};Object.keys(e.ch).forEach(c=>{o[c]=JSON.parse(e.ch[c]);});
   return o;
 }
+// Contador de tempo: manda só a DIFERENÇA em relação ao último retrato (increment do servidor),
+// não o valor absoluto. Assim PC e iPad estudando ao mesmo tempo somam em vez de um apagar o outro.
+function syncSomaOuValor(k,c,antesJson,novoJson){
+  try{
+    const ehMapa=c!==null;
+    if(!(ehMapa?EST_SOMA_MAPA:EST_SOMA_ESC).includes(k))return JSON.parse(novoJson);
+    const inc=firebase.database.ServerValue&&firebase.database.ServerValue.increment;
+    if(!inc)return JSON.parse(novoJson);
+    const n=+JSON.parse(novoJson),a=antesJson==null?0:(+JSON.parse(antesJson)||0);
+    if(isNaN(n))return JSON.parse(novoJson);
+    const d=n-a;
+    if(d<0)return n;   // remoção manual de tempo: grava o valor (increment negativo poderia passar de zero)
+    return inc(d);
+  }catch(e){return JSON.parse(novoJson);}
+}
 function syncGravarDoDb(){
   const novo=syncMapaDoDb();
   if(novo.lastModified&&!novo.lastModified.o){try{lmAnotarEnviado(JSON.parse(novo.lastModified.s));}catch(e){}}
@@ -8654,9 +8709,9 @@ function syncGravarDoDb(){
     const b=base[k],n=novo[k];
     if(!b){up[k]=syncValorDe(n);return;}
     if(n.o&&b.o){
-      Object.keys(n.ch).forEach(c=>{if(b.ch[c]!==n.ch[c])up[k+'/'+c]=JSON.parse(n.ch[c]);});
+      Object.keys(n.ch).forEach(c=>{if(b.ch[c]!==n.ch[c])up[k+'/'+c]=syncSomaOuValor(k,c,b.ch[c],n.ch[c]);});
       Object.keys(b.ch).forEach(c=>{if(!(c in n.ch))up[k+'/'+c]=null;});
-    }else if(n.o!==b.o||n.s!==b.s)up[k]=syncValorDe(n);
+    }else if(n.o!==b.o||n.s!==b.s)up[k]=(!n.o&&!b.o)?syncSomaOuValor(k,null,b.s,n.s):syncValorDe(n);
   });
   Object.keys(base).forEach(k=>{if(!(k in novo))up[k]=null;});
   syncBase=novo;
