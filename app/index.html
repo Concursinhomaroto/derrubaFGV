@@ -10521,6 +10521,25 @@ body.painel3 .dash-fold.dash-v2{display:none;}
 .p3-det-t{font-weight:900;font-size:14px;}
 .p3-det-d{font-size:12px;color:var(--muted);}
 .p3-det-b{padding:4px 16px 16px;display:flex;flex-direction:column;gap:14px;}
+.p3s-box{display:flex;flex-direction:column;gap:8px;}
+.p3s-tit{font-weight:900;font-size:13px;}
+.p3s-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.p3s-t{font-weight:800;font-size:12px;}
+.p3s-res{margin-left:auto;font-size:12px;color:var(--muted);font-weight:700;}
+.p3s-grade{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;}
+.p3s-dia{border:1px solid var(--border);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;background:var(--bg,transparent);min-width:0;}
+.p3s-hoje{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent);}
+.p3s-pass{opacity:.72;}
+.p3s-cab{display:flex;flex-direction:column;line-height:1.2;}
+.p3s-cab b{text-transform:capitalize;font-size:12px;}
+.p3s-cab span{font-size:11px;color:var(--muted);}
+.p3s-it{font-size:11.5px;line-height:1.3;overflow-wrap:anywhere;}
+.p3s-it .rt-tag{display:block;width:fit-content;margin-bottom:2px;}
+.p3s-ok{color:var(--green-t);}
+.p3s-rev{font-size:10.5px;font-weight:800;color:var(--accent);}
+.p3s-vazio{font-size:11px;color:var(--muted);font-style:italic;}
+.p3s-revs{margin-top:auto;font-size:11px;font-weight:800;color:var(--muted);border-top:1px dashed var(--border);padding-top:4px;}
+@media (max-width:900px){.p3s-grade{grid-template-columns:minmax(0,1fr);}}
 .p3-det-b .section-card{box-shadow:none;border:0;background:transparent;padding:0;margin:0!important;}
 .p3-pie{display:flex;justify-content:flex-end;margin:0 0 12px;}
 @media (max-width:900px){.p3-agora{grid-template-columns:minmax(0,1fr);padding:16px;}.p3-ag-btn{width:100%;}.p3-ag-tit{font-size:18px;}}
@@ -12308,7 +12327,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v340';
+const APP_VERSION='v341';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -14102,16 +14121,17 @@ function p3Montar(){
   para('#roteiro-card','p3-pn-rot');para('#hoje-revisoes','p3-pn-rev');
   ['#dash-prova-card','#goal-card','#streak-card','#dash-questoes-card'].forEach(s=>para(s,'p3-como-lista'));
   const grupos=[
+    ['agenda','📅 Agenda semanal','Roteiro da semana + seus blocos',['.dash-agenda']],
     ['tempo','📊 Tempo e flashcards','tendência do que você estudou',['.dash-acomp']],
     ['erros','🔬 Por que você erra','erros classificados',['.duo-erros','#dash-erros-card']],
     ['desemp','📈 Desempenho','simulados, questões e reinos que pedem atenção',['.dd-p-sim','.dd-p-reinos']],
-    ['conq','🏅 Conquistas e ranking','prêmios e posição dos reinos',['.duo-conq','.dd-p-rank']],
-    ['agenda','📅 Agenda semanal','seus blocos da semana',['.dash-agenda']]];
+    ['conq','🏅 Conquistas e ranking','prêmios e posição dos reinos',['.duo-conq','.dd-p-rank']]];
   const an=document.getElementById('p3-analise');
   grupos.forEach(([k,t,d,sels])=>{
     const det=document.createElement('details');det.className='p3-det';det.dataset.k=k;
     det.innerHTML=`<summary><span class="p3-det-t">${t}</span><span class="p3-det-d">${d}</span></summary><div class="p3-det-b" id="p3-det-${k}"></div>`;
     an.appendChild(det);
+    if(k==='agenda'){const sm=document.createElement('div');sm.id='p3-semana';document.getElementById('p3-det-agenda').appendChild(sm);det.open=true;}
     sels.forEach(s=>para(s,'p3-det-'+k));
     det.addEventListener('toggle',()=>{
       if(det.open){an.querySelectorAll('details.p3-det').forEach(o=>{if(o!==det)o.open=false;});
@@ -14121,9 +14141,13 @@ function p3Montar(){
   const err=document.getElementById('dash-erros-card');if(err)err.style.display='';
   document.body.classList.add('painel3');p3Montado=true;
 }
+let p3SemOff=0;
+function p3SemanaRender(){const el=document.getElementById('p3-semana');if(!el)return;try{el.innerHTML=roteiroGet().semanaHTML(p3SemOff);}catch(e){console.warn(e);}}
+function p3SemanaIr(o){p3SemOff=o;p3SemanaRender();}
 function p3Hoje(){try{return roteiroGet().hojeResumo();}catch(e){return{itens:[]};}}
 function p3Render(){
   if(!p3Montado)return;
+  p3SemanaRender();
   try{
     const hoje=p3Hoje(),n=numerosDoDia(),teto=revPorDia(),T=todayStr();
     const feitasRev=Math.min((db.revsCompletedPerDay&&db.revsCompletedPerDay[T])||0,teto);
@@ -14815,6 +14839,38 @@ function itensDoDia(d){const T=today();const out=[];
   else ALL.filter(s=>CM().includes(s.m)&&done(s.id)&&done(s.id).d===d).forEach(s=>out.push({s,min:s.min??90}));
   FIXED.filter(s=>s.d===d).forEach(s=>out.push({s,min:s.min??90}));
   return out}
+// Semana (seg→dom) do Roteiro: o que está previsto em cada dia + revisões. off = semanas a partir da atual.
+function semanaHTML(off){
+  rtSync();if(P.key!==st.plan)loadPlan();compute();
+  const T=today();off=+off||0;
+  const dow=(new Date(T+'T12:00:00').getDay()+6)%7;
+  const seg=addD(T,-dow+off*7);
+  const NOMES=['segunda','terça','quarta','quinta','sexta','sábado','domingo'];
+  let totPrev=0,totFeitos=0,cols='';
+  for(let i=0;i<7;i++){
+    const d=addD(seg,i);const passado=d<T,hojeE=d===T;
+    let its=[];
+    if(d>=START&&d<=END)its=itensDoDia(d);
+    let nRev=0,rotulo='';
+    if(passado){Object.keys(st.r).forEach(id=>Object.keys(st.r[id]||{}).forEach(n=>{const x=st.r[id][n];if(x&&x.d===d)nRev++}));rotulo=nRev?`🔁 ${nRev} revis${nRev>1?'ões feitas':'ão feita'}`:''}
+    else if(hojeE){nRev=revDue(d).length;rotulo=nRev?`🔔 ${nRev} revis${nRev>1?'ões':'ão'}`:''}
+    else{ALL.forEach(s=>{if(s.k!=='c')return;const dd=st.s[s.id];if(!dd)return;intsOf(s.id).forEach(n=>{if(addD(dd.d,n)===d&&!(st.r[s.id]||{})[n])nRev++})});rotulo=nRev?`🔔 ${nRev} revis${nRev>1?'ões':'ão'} previst${nRev>1?'as':'a'}`:''}
+    const itens=its.filter(x=>!x.livre);
+    itens.forEach(x=>{totPrev++;if(x.s&&done(x.s.id))totFeitos++});
+    const lista=its.map(x=>{
+      if(x.livre)return `<div class="p3s-it p3s-livre"><span class="rt-tag ${MAT[x.m][1]}">${esc(MAT[x.m][0])}</span> questões livres · ${dur(x.min)}</div>`;
+      const s=x.s,ok=!!done(s.id),[mn,mc]=MAT[s.m];
+      return `<div class="p3s-it ${ok?'p3s-ok':''}"><span class="rt-tag ${mc}">${esc(mn)} · ${dur(x.min)}</span> ${ok?'✓ ':''}${esc(s.t)}${isKnown(s.id)&&!ok?' <span class="p3s-rev" title="Marcado como já conhecido: no Roteiro só entram as revisões 7/30 dias">🔁 só revisar</span>':''}</div>`}).join('');
+    cols+=`<div class="p3s-dia ${hojeE?'p3s-hoje':''} ${passado?'p3s-pass':''}"><div class="p3s-cab"><b>${NOMES[i]}</b><span>${fmt(d)}${hojeE?' · hoje':''}${FER[d]?' · '+FER[d]:''}</span></div>`
+      +(lista||`<div class="p3s-vazio">${d<START?'antes do plano':d>END?'depois do plano':'nada planejado'}</div>`)
+      +(rotulo?`<div class="p3s-revs">${rotulo}</div>`:'')+`</div>`}
+  const fim=addD(seg,6);
+  const nav=`<div class="p3s-nav"><button type="button" class="rt-card-go" onclick="p3SemanaIr(${off-1})">‹ anterior</button>`
+    +`<span class="p3s-t">${fmt(seg)} a ${fmt(fim)}${off===0?' · esta semana':''}</span>`
+    +(off!==0?`<button type="button" class="rt-card-go" onclick="p3SemanaIr(0)">hoje</button>`:'')
+    +`<button type="button" class="rt-card-go" onclick="p3SemanaIr(${off+1})">próxima ›</button>`
+    +`<span class="p3s-res">${totFeitos}/${totPrev} temas</span><button type="button" class="rt-card-go" data-rtgo="1">Abrir roteiro ›</button></div>`;
+  return `<div class="p3s-box"><div class="p3s-tit">🧭 Roteiro da semana</div>${nav}<div class="p3s-grade">${cols}</div></div>`}
 function cardHTML(){return memoDe('card',cardHTML0);}
 function cardHTML0(){
   rtSync();if(P.key!==st.plan)loadPlan();compute();
@@ -14899,7 +14955,7 @@ ROOT.addEventListener('change',e=>{const t=e.target;rtSync();
  if(t.id==='dpick'&&t.value){ui.date=clampDate(t.value);render()}
  else if(t.id==='wsel'){ui.week=+t.value;render()}
  else if(t.dataset.qa){setQA(t.dataset.qa,t.dataset.f,t.value,t.dataset.n);render()}});
-return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,gran,granLancar,auditoria,audOp,chefaoModal,hojeResumo,rumo,
+return{render,cardHTML,barraHTML,semanaHTML,atrasadas,fecharDia,estudarAgora,gran,granLancar,auditoria,audOp,chefaoModal,hojeResumo,rumo,
   alternar(id){rtSync();if(P.key!==st.plan)loadPlan();toggle(id)},
   alternarRev(id,n){rtSync();toggleRev(id,n)}};
 }
