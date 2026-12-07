@@ -6225,7 +6225,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v328';
+const APP_VERSION='v329';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -7912,6 +7912,7 @@ function roteiroBarraRender(){
 }
 function roteiroBarraClick(ev){const b=ev.target.closest('button');if(!b)return;if(b.dataset.rtgo)showScreen('roteiro');}
 function roteiroGran(id){try{roteiroGet().gran(id);}catch(e){console.warn(e);}}
+function roteiroGranLancar(id){try{roteiroGet().granLancar(id);}catch(e){console.warn(e);}}
 function roteiroGranCopiar(t){try{navigator.clipboard.writeText(t).then(()=>toast('📋 Copiado: '+t,'var(--green)'),()=>toast('Copie manualmente: '+t));}catch(e){toast('Copie manualmente: '+t);}}
 function roteiroGranSalvarModelo(){const v=(document.getElementById('rt-gran-modelo')||{}).value||'';rtGranModelo(v.trim());toast(v.trim()?'Modelo do link salvo.':'Modelo removido.','var(--green)');closeModal();}
 function rtGranModelo(v){if(!db.roteiro)db.roteiro={};if(v)db.roteiro.granUrl=v;else delete db.roteiro.granUrl;saveDB();}
@@ -7987,7 +7988,8 @@ function revDue(upTo){const out=[];
  return out.sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:a.n-b.n)}
 function nextRevs(id){const d=st.s[id];if(!d)return null;return intsOf(id).map(n=>({n,due:addD(d.d,n),ok:!!(st.r[id]||{})[n]}))}
 function qaOf(id){let q=0,a=0;const d=st.s[id];if(d){q+=+d.q||0;a+=+d.a||0}
- Object.values(st.r[id]||{}).forEach(x=>{q+=+x.q||0;a+=+x.a||0});return{q,a}}
+ Object.values(st.r[id]||{}).forEach(x=>{q+=+x.q||0;a+=+x.a||0});
+ Object.values((st.g&&st.g[id])||{}).forEach(x=>{q+=+x.q||0;a+=+x.a||0});return{q,a}}
 const pc=(a,q)=>q?Math.round(a/q*100):null;
 const pcls=p=>p==null?'':p>=80?'rt-good':p>=70?'rt-mid':'rt-bad';
 function toggle(id){if(st.s[id])delete st.s[id];else{st.s[id]={d:today()};encerrarAgora(id)}save();render()}
@@ -8082,9 +8084,9 @@ function vDesemp(){compute();const dn=ALL.filter(s=>done(s.id));const mins=dn.re
  h+=`</tbody></table></div>`;
  const over=MORDER.filter(m=>PLAN.over[m]);
  if(over.length)h+=`<div class="rt-note rt-bad">Atrasado: ${over.map(m=>`${MAT[m][0]} (${PLAN.over[m]} itens passam de ${fmt(END)})`).join(', ')}. Adiante pela aba Hoje ou marque "Só revisar" no que você já domina.</div>`;
- const groups={};[...MORDER.flatMap(m=>ITEMS[m]),...EXT].filter(s=>s.k==='c').forEach(s=>{const k=s.m+'|'+s.g;groups[k]=groups[k]||{m:s.m,gn:s.gn,q:0,a:0};const x=qaOf(s.id);groups[k].q+=x.q;groups[k].a+=x.a});
+ const groups={};[...MORDER.flatMap(m=>ITEMS[m]),...EXT].filter(s=>s.k==='c').forEach(s=>{const k=s.m+'|'+s.g;groups[k]=groups[k]||{m:s.m,gn:s.gn,id:s.id,q:0,a:0};const x=qaOf(s.id);groups[k].q+=x.q;groups[k].a+=x.a});
  const weak=Object.values(groups).filter(g=>g.q>=10&&pc(g.a,g.q)<70).sort((x,y)=>pc(x.a,x.q)-pc(y.a,y.q));
- h+=`<h2>Pontos fracos</h2>`+(weak.length?`<div class="rt-tbox"><table><thead><tr><th>Assunto</th><th>Matéria</th><th class="rt-n">Questões</th><th class="rt-n">Acerto</th><th></th></tr></thead><tbody>${weak.map(g=>`<tr><td>${esc(g.gn)}</td><td>${MAT[g.m][0]}</td><td class="rt-n">${g.q}</td><td class="rt-n rt-bad">${pc(g.a,g.q)}%</td><td class="rt-n"><button type="button" class="rt-kn rt-sm" data-rttrein="${esc(g.gn)}">Treinar</button></td></tr>`).join('')}</tbody></table></div><div class="rt-note">Use o tempo livre ganho, as sessões de revisão por questões e a hora de domingo primeiro nesses grupos.</div>`:`<div class="rt-empty">Aparece aqui todo grupo com 10 questões ou mais e acerto abaixo de 70%.</div>`);
+ h+=`<h2>Pontos fracos</h2>`+(weak.length?`<div class="rt-tbox"><table><thead><tr><th>Assunto</th><th>Matéria</th><th class="rt-n">Questões</th><th class="rt-n">Acerto</th><th></th></tr></thead><tbody>${weak.map(g=>`<tr><td>${esc(g.gn)}</td><td>${MAT[g.m][0]}</td><td class="rt-n">${g.q}</td><td class="rt-n rt-bad">${pc(g.a,g.q)}%</td><td class="rt-n"><button type="button" class="rt-kn rt-sm" data-rttrein="${esc(g.gn)}" data-rtid="${esc(g.id)}">Treinar no Gran</button></td></tr>`).join('')}</tbody></table></div><div class="rt-note">Use o tempo livre ganho, as sessões de revisão por questões e a hora de domingo primeiro nesses grupos.</div>`:`<div class="rt-empty">Aparece aqui todo grupo com 10 questões ou mais e acerto abaixo de 70%.</div>`);
  const sims=FIXED.filter(s=>s.k==='s');
  h+=`<h2>Simulados deste cronograma</h2><div class="rt-tbox"><table><thead><tr><th>Simulado</th><th class="rt-n">Data</th><th class="rt-n">Acertos</th><th class="rt-n">Aproveitamento</th></tr></thead><tbody>${sims.map(s=>{const d=st.s[s.id];const p=d&&d.q?pc(+d.a||0,+d.q):null;return `<tr><td>${esc(s.t.split(':')[0])}</td><td class="rt-n">${fmt(s.d)}</td><td class="rt-n">${d&&d.q?`${d.a??0}/${d.q}`:'—'}</td><td class="rt-n ${pcls(p)}">${p==null?'—':p+'%'}</td></tr>`}).join('')}</tbody></table></div>`;
  return h}
@@ -8096,6 +8098,7 @@ function rtSync(){
   if(!o.s||typeof o.s!=='object')o.s={};
   if(!o.r||typeof o.r!=='object')o.r={};
   if(!o.k||typeof o.k!=='object')o.k={};
+  if(!o.g||typeof o.g!=='object'||Array.isArray(o.g))o.g={};   // placar do Gran: g[idTema][data]={q,a}
   if(o.plan!=='geral')o.plan='ebserh';
   st=o;
 }
@@ -8103,7 +8106,7 @@ let AGORA=null;
 function save(){saveDB();roteiroCardRender();roteiroBadgeRender();roteiroBarraRender();}
 // memo: o estado do roteiro é pequeno, mas compute() varre ~200 itens; só refaz se algo mudou
 let memoK=null,memo={};
-function chave(){rtSync();return today()+'|'+st.plan+'|'+JSON.stringify([st.s,st.r,st.k]);}
+function chave(){rtSync();return today()+'|'+st.plan+'|'+JSON.stringify([st.s,st.r,st.k,st.g]);}
 function memoDe(nome,fn){const k=chave();if(memoK!==k){memoK=k;memo={};}if(!(nome in memo))memo[nome]=fn();return memo[nome];}
 function atrasadas(){return memoDe('atr',()=>{if(P.key!==st.plan)loadPlan();return revDue(addD(today(),-1)).length});}
 function encerrarAgora(id){
@@ -8153,11 +8156,28 @@ function gran(id){
   ${lk?`<p style="margin:10px 0 2px"><b>Assuntos do Gran para este tema:</b></p><ul>${lk}</ul>`:'<p class="rt-mini">Não achei um assunto equivalente; abra a disciplina e filtre pelo assunto.</p>'}
   <p style="margin:10px 0 4px"><b>Bancas para marcar lá:</b></p>
   <div style="display:flex;gap:6px;flex-wrap:wrap">${GRAN_BANCAS.map(b=>`<button type="button" class="rt-kn rt-sm" ${cp(b)}>${b}</button>`).join('')}<button type="button" class="rt-kn rt-sm" ${cp(GRAN_BANCAS.join(', '))}>Copiar todas</button></div>
+  <div style="margin-top:12px;padding:10px;border:1px solid var(--border);border-radius:10px"><p style="margin:0 0 6px"><b>Terminou? Lance o resultado</b>${(()=>{const t=qaOf(id);return t.q?` <span class="rt-mini">· neste tema: ${t.a}/${t.q} (${pc(t.a,t.q)}%)</span>`:''})()}</p>
+  <div class="rt-qa"><label>Questões <input id="rt-gq-q" type="number" inputmode="numeric" min="0"></label><label>Acertos <input id="rt-gq-a" type="number" inputmode="numeric" min="0"></label><button type="button" class="rt-kn rt-sm" onclick="roteiroGranLancar(${esc(JSON.stringify(id)).replace(/&quot;/g,'&#34;')})">Lançar</button></div></div>
   <p class="rt-mini" style="margin-top:8px">Cargo: <b>${f.cargo}</b> · Disciplina: <b>${esc(f.disciplina)}</b>. Entre logado na sua conta do Gran no navegador para ver todas as questões.</p>
   <details style="margin-top:10px"><summary>Usar meu próprio modelo de link (opcional)</summary>
   <p class="rt-mini">Cole um endereço do Gran já filtrado e troque o trecho do assunto por <b>{assunto}</b>. Ele passa a valer para todos os temas.</p>
   <input id="rt-gran-modelo" type="text" value="${esc(mod)}" placeholder="https://questoes.grancursosonline.com.br/...{assunto}..." style="width:100%;padding:8px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px">
   <p><button type="button" class="rt-kn rt-sm" onclick="roteiroGranSalvarModelo()">Salvar modelo</button></p></details></div>`);
+}
+// Resultado das questões feitas no Gran: soma no dia (g[tema][data]) e no contador diário do app
+// (questoesPorDia), para o Painel, a meta e o ritmo continuarem funcionando sem guardar enunciado nenhum.
+function granLancar(id){
+  rtSync();const qe=document.getElementById('rt-gq-q'),ae=document.getElementById('rt-gq-a');
+  const q=Math.max(0,parseInt(qe&&qe.value,10)||0),a=Math.max(0,parseInt(ae&&ae.value,10)||0);
+  if(!q){toast('Informe quantas questões você fez.','var(--orange)');return;}
+  if(a>q){toast('Os acertos não podem passar do total de questões.','var(--orange)');return;}
+  const T=today();st.g[id]=st.g[id]||{};const x=st.g[id][T]=st.g[id][T]||{q:0,a:0};x.q+=q;x.a+=a;
+  try{estudoDoDiaIniciou();}catch(e){}
+  if(!db.questoesPorDia)db.questoesPorDia={};
+  const d=db.questoesPorDia[todayStr()]=db.questoesPorDia[todayStr()]||{n:0,c:0,x:0};
+  d.n+=q;d.c+=a;d.x+=q-a;
+  save();closeModal&&closeModal();
+  toast('✅ Lançado: '+a+'/'+q+' ('+pc(a,q)+'%)','var(--green)');
 }
 function fecharDia(){
   rtSync();if(P.key!==st.plan)loadPlan();compute();
@@ -8191,6 +8211,7 @@ function atividades(){
   const dias={};const add=(d,q,a)=>{if(!d)return;const x=dias[d]=dias[d]||{n:0,q:0,a:0};x.n++;x.q+=+q||0;x.a+=+a||0};
   Object.keys(st.s).forEach(id=>{const x=st.s[id];if(x)add(x.d,x.q,x.a)});
   Object.keys(st.r).forEach(id=>Object.keys(st.r[id]||{}).forEach(n=>{const x=st.r[id][n];if(x)add(x.d,x.q,x.a)}));
+  Object.keys(st.g||{}).forEach(id=>Object.keys(st.g[id]||{}).forEach(d=>{const x=st.g[id][d];if(x)add(d,x.q,x.a)}));
   return dias}
 function sequencia(){const dias=atividades();let d=today();if(!dias[d])d=addD(d,-1);let n=0;while(dias[d]){n++;d=addD(d,-1)}return n}
 // itens previstos até hoje (pelas datas das sessões) x feitos: dá o "adiantado/atrasado" do ritmo
@@ -8285,13 +8306,13 @@ ROOT.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)retur
  else if(b.dataset.fil){ui.filter=b.dataset.fil;render()}
  else if(b.dataset.rtago)estudarAgora(b.dataset.rtago);
  else if(b.dataset.rtgran)gran(b.dataset.rtgran);
- else if(b.dataset.rttrein){toast('Treine questões de: '+b.dataset.rttrein,'var(--accent)');showScreen('simgeral')}
+ else if(b.dataset.rttrein){if(b.dataset.rtid)gran(b.dataset.rtid);else toast('Treine questões de: '+b.dataset.rttrein,'var(--accent)')}
  else if(b.dataset.rtfd)fecharDia()});
 ROOT.addEventListener('change',e=>{const t=e.target;rtSync();
  if(t.id==='dpick'&&t.value){ui.date=clampDate(t.value);render()}
  else if(t.id==='wsel'){ui.week=+t.value;render()}
  else if(t.dataset.qa){setQA(t.dataset.qa,t.dataset.f,t.value,t.dataset.n);render()}});
-return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,gran,
+return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,gran,granLancar,
   alternar(id){rtSync();if(P.key!==st.plan)loadPlan();toggle(id)},
   alternarRev(id,n){rtSync();toggleRev(id,n)}};
 }
@@ -17777,7 +17798,28 @@ function renderCadernoScreen(){
 function renderBancoScreen(){
   const el=document.getElementById('banco-content');
   if(!el)return;
-  el.innerHTML=bancoHTML();
+  el.innerHTML=`<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="btn btn-xs btn-ghost" onclick="tamanhoAppAbrir()" title="Quanto espaço o app usa neste aparelho e na nuvem"><i class="fa fa-database"></i> Tamanho do app</button></div>`+bancoHTML();
+}
+// Quanto cada parte do app pesa. Serve para decidir com número (e não no chute) o que vale aposentar.
+async function tamanhoAppAbrir(){
+  openModal('📦 Tamanho do app','<p class="rt-mini">Calculando…</p>');
+  try{
+    try{await acervoCarregarJa();}catch(e){}
+    const fmt=b=>b>=1048576?(b/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(b/1024))+' KB';
+    const tam=o=>{try{return o==null?0:new Blob([JSON.stringify(o)]).size;}catch(e){return 0;}};
+    const ac=db.acervo||[];
+    const linhas=[['Banco de questões ('+ac.length+')',tam(ac)],['Provas arquivadas',tam(db.provasArquivo)],['Histórico',tam(db.hist)],['Dicas',tam(db.dicas)],
+      ['Flashcards',tam(db.flashcards)],['Registro principal (sobe a cada save)',tam(payloadParaFirebase())]];
+    let gz='';
+    if(ac.length&&typeof acervoZSuportado==='function'&&acervoZSuportado()){
+      try{const pk=await acervoEmpacotar(ac);gz=`<p class="rt-mini">Banco de questões comprimido na nuvem: <b>${fmt(pk.parts.reduce((n,x)=>n+x.length,0))}</b></p>`;}catch(e){}
+    }
+    let est='';
+    try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();est=`<p class="rt-mini">Uso total do app neste aparelho: <b>${fmt(e.usage||0)}</b>${e.quota?' de ~'+fmt(e.quota)+' disponíveis':''}.</p>`;}}catch(e){}
+    const max=Math.max(1,...linhas.map(x=>x[1]));
+    const tab=linhas.map(([n,b])=>`<tr><td>${n}</td><td style="text-align:right;font-weight:700">${fmt(b)}</td><td style="width:90px"><div style="height:8px;border-radius:4px;background:var(--accent);width:${Math.round(b/max*100)}%;min-width:2px"></div></td></tr>`).join('');
+    openModal('📦 Tamanho do app',`<table style="width:100%;font-size:13px;border-collapse:collapse"><tbody>${tab}</tbody></table><p class="rt-mini" style="margin-top:8px">Tamanhos do conteúdo em texto (JSON), sem compressão, exceto onde indicado.</p>${gz}${est}`);
+  }catch(e){openModal('📦 Tamanho do app','<p>Não consegui calcular: '+escapeHtml(String(e&&e.message||e))+'</p>');}
 }
 function simGeralConfigHTML(){
   const kingdoms=db.kingdoms.filter(k=>(db.topics[k.id]||[]).some(t=>(t.subtopics||[]).some(s=>s.studied)));
