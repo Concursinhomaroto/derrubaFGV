@@ -12228,7 +12228,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v332';
+const APP_VERSION='v333';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -13915,6 +13915,10 @@ function roteiroBarraRender(){
 }
 function roteiroBarraClick(ev){const b=ev.target.closest('button');if(!b)return;if(b.dataset.rtgo)showScreen('roteiro');}
 function roteiroGran(id){try{roteiroGet().gran(id);}catch(e){console.warn(e);}}
+function roteiroAuditoria(){try{roteiroGet().auditoria();}catch(e){console.warn(e);}}
+function roteiroAudVincular(){try{roteiroGet().audVincular();}catch(e){console.warn(e);}}
+function roteiroAudConfirmar(i){try{roteiroGet().audConfirmar(i);}catch(e){console.warn(e);}}
+function roteiroAudCopiar(){try{roteiroGet().audCopiar();}catch(e){console.warn(e);}}
 function roteiroGranLancar(id){try{roteiroGet().granLancar(id);}catch(e){console.warn(e);}}
 function roteiroGranCopiar(t){try{navigator.clipboard.writeText(t).then(()=>toast('📋 Copiado: '+t,'var(--green)'),()=>toast('Copie manualmente: '+t));}catch(e){toast('Copie manualmente: '+t);}}
 // ===== GRAN QUESTÕES por reino / chefão / miniboss =====
@@ -14190,7 +14194,8 @@ function rtSync(){
   if(!o.s||typeof o.s!=='object')o.s={};
   if(!o.r||typeof o.r!=='object')o.r={};
   if(!o.k||typeof o.k!=='object')o.k={};
-  if(!o.g||typeof o.g!=='object'||Array.isArray(o.g))o.g={};   // placar do Gran: g[idTema][data]={q,a}
+  if(!o.g||typeof o.g!=='object'||Array.isArray(o.g))o.g={};
+  if(!o.m||typeof o.m!=='object'||Array.isArray(o.m))o.m={};   // vínculo tema do Roteiro -> minibosses: m[idTema]=[idMiniboss]   // placar do Gran: g[idTema][data]={q,a}
   if(o.plan!=='geral')o.plan='ebserh';
   st=o;
 }
@@ -14270,6 +14275,60 @@ function granLancar(id){
   d.n+=q;d.c+=a;d.x+=q-a;
   save();closeModal&&closeModal();
   toast('✅ Lançado: '+a+'/'+q+' ('+pc(a,q)+'%)','var(--green)');
+}
+// Auditoria Roteiro × minibosses: para cada tema do Roteiro, procura o(s) miniboss dos reinos que o cobrem pelo NOME.
+// O vínculo confirmado fica em db.roteiro.m[idTema]=[idMiniboss] e é o que vai permitir "repassar no Roteiro = revisar".
+let AUD=null;
+function audCalc(){
+  rtSync();
+  const subs=[];
+  Object.keys(db.topics||{}).forEach(kid=>{const k=(db.kingdoms||[]).find(x=>x.id===kid);
+    (db.topics[kid]||[]).forEach(t=>(t.subtopics||[]).forEach(s=>{const tk=new Set(granAppToks(s.name));if(tk.size)subs.push({id:s.id,n:s.name,t:t.name,k:k?k.name:'',tk});}));});
+  const itens=ALL.filter(s=>s.k==='c');
+  const r={casou:[],parecido:[],falta:[],nSubs:subs.length};
+  itens.forEach(it=>{
+    const it_tk=new Set(granAppToks(it.t+' '+(it.gn||'')));
+    const cobre=[];let melhor=null,mp=0;
+    subs.forEach(s=>{
+      let h=0;s.tk.forEach(t=>{if(it_tk.has(t))h++;});
+      const cob=h/s.tk.size;
+      if(cob>=0.8&&(s.tk.size>=2||it_tk.size<=2))cobre.push(s);
+      const jac=h/(s.tk.size+it_tk.size-h);
+      if(jac>mp){mp=jac;melhor=s;}
+    });
+    if(cobre.length)r.casou.push({it,subs:cobre.slice(0,6)});
+    else if(melhor&&mp>=0.25)r.parecido.push({it,sub:melhor});
+    else r.falta.push({it});
+  });
+  return r;
+}
+function auditoria(){
+  if(P.key!==st.plan)loadPlan();
+  AUD=audCalc();const a=AUD,tot=a.casou.length+a.parecido.length+a.falta.length;
+  const ja=Object.keys(st.m||{}).length;
+  const lin=(x,extra)=>`<li style="margin:3px 0">${esc(MAT[x.it.m][0])}: ${esc(x.it.t)}${extra||''}</li>`;
+  const h=`<div class="rt-fd">
+  <p><b>${tot}</b> temas de conteúdo no Roteiro · <b style="color:var(--green-t)">${a.casou.length}</b> já têm miniboss · <b style="color:var(--orange)">${a.parecido.length}</b> parecidos (você confirma) · <b style="color:var(--red-t)">${a.falta.length}</b> sem miniboss.</p>
+  <p class="rt-mini">Você tem ${a.nSubs} minibosses nos reinos. Vínculos já salvos: ${ja}. O vínculo é o que fará "repassar no Roteiro" contar como revisão.</p>
+  ${a.casou.length?`<p><button type="button" class="rt-kn rt-sm" onclick="roteiroAudVincular()">Vincular os ${a.casou.length} que casaram</button></p>`:''}
+  ${a.parecido.length?`<p style="margin:10px 0 2px"><b>Parecidos — é este miniboss?</b></p><ul style="padding-left:16px">${a.parecido.map((x,i)=>lin(x,`<br><span class="rt-mini">↳ ${esc(x.sub.k)} › ${esc(x.sub.t)} › <b>${esc(x.sub.n)}</b></span> <button type="button" class="rt-kn rt-sm" onclick="roteiroAudConfirmar(${i})">Sim</button>`)).join('')}</ul>`:''}
+  ${a.falta.length?`<p style="margin:10px 0 2px"><b>Faltam no seu app (${a.falta.length})</b> <button type="button" class="rt-kn rt-sm" onclick="roteiroAudCopiar()">Copiar lista</button></p><ul style="padding-left:16px">${a.falta.map(x=>lin(x)).join('')}</ul>`:''}
+  </div>`;
+  openModal('🔎 Auditoria: Roteiro × minibosses',h);
+}
+function audVincular(){
+  if(!AUD)return;rtSync();let n=0;
+  AUD.casou.forEach(x=>{st.m[x.it.id]=x.subs.map(s=>s.id);n++;});
+  save();toast('✅ '+n+' temas vinculados a minibosses.','var(--green)');auditoria();
+}
+function audConfirmar(i){
+  if(!AUD||!AUD.parecido[i])return;rtSync();
+  const x=AUD.parecido[i];st.m[x.it.id]=[x.sub.id];save();toast('Vinculado.','var(--green)');auditoria();
+}
+function audCopiar(){
+  if(!AUD)return;
+  const t=AUD.falta.map(x=>MAT[x.it.m][0]+': '+x.it.t).join('\n');
+  try{navigator.clipboard.writeText(t).then(()=>toast('📋 Lista copiada.','var(--green)'),()=>toast('Não consegui copiar.'));}catch(e){toast('Não consegui copiar.');}
 }
 function fecharDia(){
   rtSync();if(P.key!==st.plan)loadPlan();compute();
@@ -14384,7 +14443,7 @@ function render(){rtSync();if(!P||P.key!==st.plan)loadPlan();
   ROOT.querySelectorAll('[data-plan]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.plan===P.key));
   if(key){const [i,f,n]=key.split('|');const el=m.querySelector(`[data-qa="${CSS.escape(i)}"][data-f="${f}"]${n?`[data-n="${n}"]`:':not([data-n])'}`);if(el)el.focus()}
   window.scrollTo(0,y)}
-ROOT.innerHTML=`<div class="rt-top"><div class="rt-plansel" role="group" aria-label="Cronograma ativo"><button type="button" data-plan="ebserh">Ebserh (FGV)</button><button type="button" data-plan="geral">Enfermeiro geral</button></div></div>
+ROOT.innerHTML=`<div class="rt-top"><div class="rt-plansel" role="group" aria-label="Cronograma ativo"><button type="button" data-plan="ebserh">Ebserh (FGV)</button><button type="button" data-plan="geral">Enfermeiro geral</button></div><button type="button" class="rt-kn rt-sm" onclick="roteiroAuditoria()" title="Confere quais temas do Roteiro ainda não têm miniboss nos seus reinos">🔎 Auditoria × minibosses</button></div>
 <div class="rt-nav" role="tablist" aria-label="Seções do roteiro"><button type="button" data-tab="hoje">Hoje</button><button type="button" data-tab="semana">Semana</button><button type="button" data-tab="edital">Edital</button><button type="button" data-tab="desemp">Desempenho</button></div><div id="rt-main"></div>`;
 rtSync();loadPlan();
 ROOT.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;rtSync();
@@ -14404,7 +14463,7 @@ ROOT.addEventListener('change',e=>{const t=e.target;rtSync();
  if(t.id==='dpick'&&t.value){ui.date=clampDate(t.value);render()}
  else if(t.id==='wsel'){ui.week=+t.value;render()}
  else if(t.dataset.qa){setQA(t.dataset.qa,t.dataset.f,t.value,t.dataset.n);render()}});
-return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,gran,granLancar,
+return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,gran,granLancar,auditoria,audVincular,audConfirmar,audCopiar,
   alternar(id){rtSync();if(P.key!==st.plan)loadPlan();toggle(id)},
   alternarRev(id,n){rtSync();toggleRev(id,n)}};
 }
