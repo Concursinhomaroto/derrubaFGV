@@ -12327,7 +12327,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v341';
+const APP_VERSION='v342';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -31610,6 +31610,7 @@ function saveTimer(subId,topicId){
     || (function(){for(const k of db.kingdoms){const f=(db.topics[k.id]||[]).find(tp=>tp.subtopics?.some(s=>s.id===subId));if(f){currentKingdom=k;return f;}}return null;})();
   if(topic)refreshSubs(topic,topicId);
   renderMap();
+  try{const sb=topic&&(topic.subtopics||[]).find(s=>s.id===subId);sqModal(sb?sb.name:'miniboss');}catch(e){}
 }
 
 // Registra um evento de sessão de estudo — alimenta várias conquistas (total de
@@ -42881,12 +42882,42 @@ function topicSeconds(topicId){return (db.topicSeconds&&db.topicSeconds[topicId]
 // pior que nao registrar: tiraria da fila assunto que voce nao abriu, e fila limpa e
 // errada e o pior estado possivel. Entao quem diz o que foi revisado e voce — e a lista
 // ja vem curta (so o chefao, so o que voce estudou) e com os atrasados marcados.
+// Questões respondidas na sessão (cronômetro livre ou de miniboss): soma no contador do dia (questoesPorDia), o mesmo
+// que alimenta Painel, meta e ritmo. Campos opcionais: vazio = não lança nada.
+function sqCampos(){
+  return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px;border:1px dashed var(--border);border-radius:10px">
+    <b style="font-size:12px">📝 Questões desta sessão</b>
+    <label style="font-size:12px;color:var(--muted);font-weight:700">Feitas <input id="sq-q" class="inp" type="number" inputmode="numeric" min="0" style="width:70px;padding:6px"></label>
+    <label style="font-size:12px;color:var(--muted);font-weight:700">Acertos <input id="sq-a" class="inp" type="number" inputmode="numeric" min="0" style="width:70px;padding:6px"></label>
+  </div>`;
+}
+// devolve false se os números forem inválidos (aviso já mostrado); true se lançou ou se não havia nada a lançar
+function sqLancar(){
+  const qe=document.getElementById('sq-q'),ae=document.getElementById('sq-a');if(!qe)return true;
+  const q=Math.max(0,parseInt(qe.value,10)||0),a=Math.max(0,parseInt(ae&&ae.value,10)||0);
+  if(!q&&!a)return true;
+  if(!q){toast('Informe quantas questões você fez.','var(--orange)');return false;}
+  if(a>q){toast('Os acertos não podem passar do total de questões.','var(--orange)');return false;}
+  try{estudoDoDiaIniciou();}catch(e){}
+  if(!db.questoesPorDia)db.questoesPorDia={};
+  const d=db.questoesPorDia[todayStr()]=db.questoesPorDia[todayStr()]||{n:0,c:0,x:0};
+  d.n+=q;d.c+=a;d.x+=q-a;
+  saveDB();
+  toast('📝 '+a+'/'+q+' questões lançadas ('+Math.round(a/q*100)+'%)','var(--green)');
+  const sc=document.querySelector('.screen.active')?.id;if(sc==='screen-dashboard')try{renderDashboard();}catch(e){}
+  return true;
+}
+function sqModal(titulo){
+  openModal('📝 Questões — '+escapeHtml(titulo||'sessão'),`<div style="font-size:12px;color:var(--text2);margin-bottom:10px;line-height:1.6">Fez questões nesta sessão? Lance aqui para entrarem na meta e nas estatísticas do dia.</div>${sqCampos()}
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn btn-ghost" onclick="closeModal()">Pular</button><button class="btn btn-primary" onclick="if(sqLancar())closeModal()"><i class="fa fa-check"></i> Lançar</button></div>`);
+}
+function sqSoTempo(){if(sqLancar())closeModal();}
 function ftOferecerRevisao(chefaoId){
   const {topic}=findTopicAndKingdom(chefaoId);
-  if(!topic)return;
+  if(!topic)return false;
   const hoje=todayStr();
   const subs=(topic.subtopics||[]).filter(s=>s.studied&&!s.revDominado);
-  if(!subs.length)return;
+  if(!subs.length)return false;
   const atrasado=s=>countOverdue(s,hoje)>0;
   const naFila=s=>{
     const pend=(db.revisions[s.id]||[]).filter(r=>!r.completed&&r.date);
@@ -42905,6 +42936,7 @@ function ftOferecerRevisao(chefaoId){
       O tempo já foi registrado no chefão. Marque só os assuntos que você <b>de fato revisou</b> nessa sessão — esses saem da fila.
     </div>
     <div style="max-height:44vh;overflow:auto;margin-bottom:12px">${linhas}</div>
+    ${sqCampos()}
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <label style="font-size:12px;font-weight:800;color:var(--muted)">Como foi:</label>
       <select id="ftrev-nota" class="inp" style="width:auto;padding:6px 10px;font-size:12px">
@@ -42915,11 +42947,13 @@ function ftOferecerRevisao(chefaoId){
       <button class="btn btn-xs btn-ghost" onclick="document.querySelectorAll('.ftrev-chk').forEach(c=>c.checked=false)">Desmarcar todos</button>
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end">
-      <button class="btn btn-ghost" onclick="closeModal()">Só o tempo</button>
+      <button class="btn btn-ghost" onclick="sqSoTempo()">Só o tempo</button>
       <button class="btn btn-primary" onclick="ftConfirmarRevisao()"><i class="fa fa-check"></i> Marcar revisão</button>
     </div>`);
+  return true;
 }
 function ftConfirmarRevisao(){
+  if(!sqLancar())return;
   const nota=parseInt((document.getElementById('ftrev-nota')||{}).value,10)||4;
   const ids=[...document.querySelectorAll('.ftrev-chk')].filter(c=>c.checked).map(c=>c.value);
   closeModal();
@@ -42958,7 +42992,7 @@ function floatTimerSave(){
   const sc=document.querySelector('.screen.active')?.id;if(sc==='screen-dashboard')renderDashboard();
   if(sc==='screen-kingdom')renderTopics();
   // Tempo lancado nao e revisao feita: quem diz o que foi revisado e voce.
-  if(chefao)ftOferecerRevisao(chefaoId);
+  if(!(chefao&&ftOferecerRevisao(chefaoId)))sqModal(chefao?chefao.name:(tl[tipo]||'cronômetro'));
 }
 function floatTimerReset(){
   if(ftRafId){cancelAnimationFrame(ftRafId);ftRafId=null;}
