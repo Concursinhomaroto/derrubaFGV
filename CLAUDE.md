@@ -74,6 +74,9 @@ fazer merge (squash) na branch base. Não crie PR sem que o trabalho esteja pron
   `db.questoesPorDia`. "Pontos fracos" do Roteiro abre o Gran. Botão "Tamanho do app" na tela Acervo (`tamanhoAppAbrir`).
   **Gran por reino/chefão/miniboss (v332):** botões `granAppAbrir(tipo,id)` nas telas de reino; busca por semelhança de nome
   em `#gran-indice` (6 mil slugs públicos: enfermagem, SUS, português, RL, matemática, adm., constitucional, informática).
+  **Auditoria Roteiro × minibosses (v334):** botão no topo da tela do Roteiro; vínculo manual/sugerido em `db.roteiro.m[idTema]`
+  (`['T:idChefão']` = chefão inteiro, ids de miniboss, ou `[]` = não precisa). Base para "repassar no Roteiro = revisar" e para
+  unificar a lista do Painel (planejado: Roteiro conduz + revisões do dia com teto; reorganizar atrasadas com teto diário).
   Usuário decidiu NÃO suprimir o acervo (pouco peso). O que incha o app é `topics` (7,7 MB) e `flashcards`.
   Aposentar o acervo/treino interno ainda NÃO foi feito (depende de medir o tamanho real na conta dele).
 
