@@ -4047,7 +4047,7 @@ body.vista-agenda .dash-v2>*:not(.dash-agenda){display:none;}
     </div>
 
     <div class="section-card dash-diag">
-      <div class="dd-painel dd-p-roteiro" id="roteiro-card" onclick="roteiroCardClick(event)"></div>
+      <div class="dd-painel dd-p-roteiro" id="roteiro-wrap"><div id="roteiro-card" onclick="roteiroCardClick(event)"></div><div id="hoje-revisoes"></div></div>
       <div class="sec-title dash-sec dd-tit-desemp">📈 Desempenho</div>
       <div class="dd-painel dd-p-sim">
         <div class="dd-sub">🎯 Simulados e questões</div>
@@ -10445,7 +10445,9 @@ raciocinio-logico-volume-dos-paralelepipedos-cubo-e-cilindro-425352</script>
 .rt-fora{opacity:.35;}
 .rt-fd ul{margin:4px 0 10px 18px;padding:0;}.rt-fd li{margin:2px 0;}
 /* card do Painel */
-#roteiro-card{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;padding:0 0 14px;border-bottom:1.5px dashed var(--border);}
+#roteiro-card{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;}
+#roteiro-wrap{margin:0 0 16px;padding:0 0 14px;border-bottom:1.5px dashed var(--border);}
+body.hoje-unico .dash-hoje{display:none;}
 #roteiro-card .dash-head{margin:0;}
 .rt-card-plano{font-size:11.5px;color:var(--muted);flex:1;min-width:0;}
 .rt-card-go{border:1px solid var(--border);background:var(--panel);color:var(--accent);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;min-height:32px;white-space:nowrap;}
@@ -11740,6 +11742,7 @@ function applyDefaults(){
   if(!db.topics)db.topics={};
   if(!db.times)db.times={};
   if(!db.revisions)db.revisions={};
+  if(db.revTeto===undefined)db.revTeto=15;   // pedido do usuário: no máximo 15 revisões por dia
   if(!db.sessions)db.sessions={};
   if(!db.kingdomSeconds)db.kingdomSeconds={};
   if(!db.subTotalSeconds)db.subTotalSeconds={};
@@ -12228,7 +12231,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v338';
+const APP_VERSION='v339';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -13913,6 +13916,97 @@ function roteiroBarraRender(){
     if(el.dataset.h!==h){el.innerHTML=h;el.dataset.h=h;}
   }catch(e){}
 }
+// ===== HOJE UNIFICADO: Roteiro + revisões do dia (teto) =====
+// O Roteiro conduz; embaixo dele, só as revisões do dia, até o TETO (db.revTeto, padrão 15). O resto da fila fica
+// esperando (não some). O painel antigo "Hoje" (missão + o que fazer agora) fica escondido, com link para voltar.
+function hojeAntigo(){try{return localStorage.getItem('vdn_hoje_antigo')==='1';}catch(e){return false;}}
+function hojeAntigoAlternar(){try{localStorage.setItem('vdn_hoje_antigo',hojeAntigo()?'0':'1');}catch(e){}hojeClasse();hojeRevisoesRender();try{dashBalancear();}catch(e){}}
+function hojeClasse(){document.body.classList.toggle('hoje-unico',!hojeAntigo());}
+function revTetoEditar(){
+  const v=prompt('Teto de revisões por dia (5 a 60):',String(db.revTeto||15));
+  if(v===null)return;
+  db.revTeto=Math.max(5,Math.min(60,parseInt(v,10)||15));saveDB();renderDashboard();
+}
+function hojeRevisoesRender(){
+  const el=document.getElementById('hoje-revisoes');if(!el)return;
+  try{
+    if(hojeAntigo()){el.innerHTML=`<div style="text-align:right"><a class="dash-verlink" onclick="hojeAntigoAlternar()">usar painel unificado →</a></div>`;return;}
+    const n=numerosDoDia(),teto=revPorDia(),dia=n.fila.slice(0,teto);
+    const atr=n.atrasadas;
+    const lin=dia.map(c=>`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:13px">
+      <button type="button" class="btn btn-xs btn-ghost" onclick="showSubRevisions('${c.sub.id}','${c.topic.id}')">Revisar</button>
+      <span style="flex:1;min-width:0"><b>${escapeHtml(c.sub.name)}</b><br><span style="font-size:11px;color:var(--muted)">${escapeHtml(c.kingdom.name)} › ${escapeHtml(c.topic.name)}</span></span>
+      ${(c.atraso||0)>0?`<span style="font-size:10px;font-weight:900;color:var(--red-t)">${c.atraso}d</span>`:''}</div>`).join('');
+    const resto=Math.max(0,n.fila.length-dia.length);
+    el.innerHTML=`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 6px">
+      <b style="font-size:14px">🔁 Revisões do dia</b>
+      <span style="font-size:11px;color:var(--muted)">${dia.length} de no máx. ${teto}${resto?` · +${resto} esperando`:''}${atr?` · <span style="color:var(--red-t);font-weight:800">${atr} atrasadas</span>`:''}</span>
+      <button type="button" class="btn btn-xs btn-ghost" onclick="revTetoEditar()" title="Mudar o teto diário">teto ✎</button></div>
+    ${lin||'<div style="font-size:12px;color:var(--muted);padding:4px 0">Nada para revisar hoje. 🎉</div>'}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      ${atr>teto?`<button type="button" class="btn btn-xs btn-gold" onclick="revReorganizarAbrir()">Reorganizar ${atr} atrasadas (${teto}/dia)</button>`:''}
+      ${db.revReorgUndo&&db.revReorgUndo.itens&&db.revReorgUndo.itens.length?`<button type="button" class="btn btn-xs btn-ghost" onclick="revReorganizarDesfazer()">Desfazer reorganização</button>`:''}
+      ${n.cardsVencidos?`<button type="button" class="btn btn-xs btn-ghost" onclick="showScreen('flashcards')">🃏 ${n.cardsVencidos} flashcards vencidos</button>`:''}
+      <a class="dash-verlink" onclick="hojeAntigoAlternar()" style="margin-left:auto">painel antigo</a></div>`;
+  }catch(e){console.warn('hoje revisões',e);}
+}
+// Reorganizar atrasadas: espalha as que venceram em lotes do tamanho do teto (a mais urgente primeiro), mudando só a DATA
+// da revisão pendente. Não apaga nada, e guarda as datas antigas para desfazer.
+function revReorganizarPlano(){
+  const hoje=todayStr(),teto=revPorDia(),itens=[];
+  numerosDoDia().fila.filter(c=>(c.atraso||0)>0).forEach(c=>{
+    const revs=db.revisions[c.sub.id]||[];
+    const idx=revs.findIndex(r=>!r.completed&&r.date&&r.date.length===10);
+    if(idx>=0&&revs[idx].date<hoje)itens.push({id:c.sub.id,idx,de:revs[idx].date,nome:c.sub.name,ctx:c.topic.name});
+  });
+  itens.forEach((x,i)=>{x.para=addDays(hoje,Math.floor(i/teto));});
+  return{itens,teto,dias:itens.length?Math.floor((itens.length-1)/teto)+1:0};
+}
+function revReorganizarAbrir(){
+  const p=revReorganizarPlano();
+  if(!p.itens.length){toast('Nenhuma revisão atrasada para reorganizar.','var(--muted)');return;}
+  const fim=p.itens[p.itens.length-1].para;
+  const fmt=d=>d.slice(8,10)+'/'+d.slice(5,7);
+  openModal('Reorganizar revisões atrasadas',`<div style="font-size:13px;line-height:1.55">
+    <p><b>${p.itens.length}</b> revisões atrasadas serão espalhadas em <b>${p.dias} dia${p.dias>1?'s':''}</b>, ${p.teto} por dia, da mais urgente para a menos (de hoje até ${fmt(fim)}).</p>
+    <p style="color:var(--muted);font-size:12px">Só muda a data de cada revisão pendente. Nada é apagado e dá para desfazer.</p>
+    <p><button type="button" class="btn btn-gold" onclick="revReorganizarAplicar()">Aplicar</button> <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancelar</button></p>
+    <details><summary style="font-size:12px;color:var(--muted)">Ver a lista</summary><ul style="font-size:12px;padding-left:16px">${p.itens.map(x=>`<li>${fmt(x.para)} · ${escapeHtml(x.nome)} <span style="color:var(--muted)">(era ${fmt(x.de)})</span></li>`).join('')}</ul></details></div>`);
+}
+function revReorganizarAplicar(){
+  const p=revReorganizarPlano();
+  const undo=[];
+  p.itens.forEach(x=>{const r=(db.revisions[x.id]||[])[x.idx];if(r&&!r.completed){undo.push({id:x.id,idx:x.idx,de:r.date});r.date=x.para;}});
+  db.revReorgUndo={em:todayStr(),itens:undo};
+  saveDB();closeModal();toast('✅ '+undo.length+' revisões reorganizadas ('+p.teto+'/dia).','var(--green)');
+  try{updateRevBadge();}catch(e){}
+  renderDashboard();
+}
+function revReorganizarDesfazer(){
+  const u=db.revReorgUndo;if(!u||!u.itens)return;let n=0;
+  u.itens.forEach(x=>{const r=(db.revisions[x.id]||[])[x.idx];if(r&&!r.completed){r.date=x.de;n++;}});
+  delete db.revReorgUndo;saveDB();toast('Reorganização desfeita ('+n+').','var(--green)');
+  try{updateRevBadge();}catch(e){}
+  renderDashboard();
+}
+// Repassar no Roteiro = revisar: ao marcar um tema como feito, oferece concluir a revisão atrasada dos minibosses ligados
+// (pelo chefão) que se parecem com o tema. A pessoa confirma; nada é concluído sozinho.
+let repassarCtx=null;
+function repassarAplicar(){
+  if(!repassarCtx)return;
+  const q=parseInt((document.getElementById('rep-q')||{}).value,10)||4;
+  const ids=[...document.querySelectorAll('#modal-body input[data-rep]:checked')].map(x=>x.dataset.rep);
+  const t0=window.toast;let n=0;
+  try{
+    window.toast=function(){};   // completeRev avisa a cada uma; aqui damos um aviso só
+    ids.forEach(id=>{
+      db.revisions[id]=(db.revisions[id]||[]).filter(r=>r.date&&typeof r.date==='string'&&r.date.length===10);
+      const idx=db.revisions[id].findIndex(r=>!r.completed&&r.date<=todayStr());
+      if(idx>=0){completeRev(id,idx,'roteiro',q);n++;}
+    });
+  }finally{window.toast=t0;}
+  repassarCtx=null;closeModal();toast('✅ '+n+(n===1?' revisão concluída':' revisões concluídas')+' pelo Roteiro.','var(--green)');
+}
 function roteiroBarraClick(ev){const b=ev.target.closest('button');if(!b)return;if(b.dataset.rtgo)showScreen('roteiro');}
 function roteiroGran(id){try{roteiroGet().gran(id);}catch(e){console.warn(e);}}
 function roteiroAuditoria(){try{roteiroGet().auditoria();}catch(e){console.warn(e);}}
@@ -14094,7 +14188,30 @@ function qaOf(id){let q=0,a=0;const d=st.s[id];if(d){q+=+d.q||0;a+=+d.a||0}
  Object.values((st.g&&st.g[id])||{}).forEach(x=>{q+=+x.q||0;a+=+x.a||0});return{q,a}}
 const pc=(a,q)=>q?Math.round(a/q*100):null;
 const pcls=p=>p==null?'':p>=80?'rt-good':p>=70?'rt-mid':'rt-bad';
-function toggle(id){if(st.s[id])delete st.s[id];else{st.s[id]={d:today()};encerrarAgora(id)}save();render()}
+function toggle(id){let marcou=false;if(st.s[id])delete st.s[id];else{st.s[id]={d:today()};marcou=true;encerrarAgora(id)}save();render();if(marcou){try{repassarModal(id);}catch(e){console.warn(e);}}}
+// Minibosses ligados a este tema (pelo chefão ou direto) com revisão vencida, ordenados pelo parecido com o título
+function repassarModal(id){
+  rtSync();const refs=st.m[id]||[];if(!refs.length)return;
+  const it=ALL.find(s=>s.id===id);if(!it)return;
+  const itk=new Set(audToks(it.t+' '+(it.gn||'')));const hoje=todayStr(),c=[];
+  Object.keys(db.topics||{}).forEach(kid=>(db.topics[kid]||[]).forEach(t=>{
+    const todo=refs.includes('T:'+t.id);
+    (t.subtopics||[]).forEach(s=>{
+      if(!(todo||refs.includes(s.id))||!s.studied||s.revDominado)return;
+      const pend=(db.revisions[s.id]||[]).filter(r=>!r.completed&&r.date&&r.date.length===10).map(r=>r.date).sort()[0];
+      if(!pend||pend>hoje)return;
+      const tk=audToks(s.name);let hit=0;tk.forEach(x=>{if(itk.has(x))hit++;});
+      c.push({s,t,sc:tk.length?hit/tk.length:0});
+    });
+  }));
+  if(!c.length)return;
+  c.sort((a,b)=>b.sc-a.sc);repassarCtx={id};
+  const lin=x=>`<label style="display:block;margin:3px 0"><input type="checkbox" data-rep="${esc(x.s.id)}" ${x.sc>=0.5?'checked':''}> ${esc(x.s.name)} <span class="rt-mini">· ${esc(x.t.name)}</span></label>`;
+  openModal('🔁 Repassou — valem como revisão?',`<div class="rt-fd"><p>Você marcou <b>${esc(it.t)}</b>. Estes minibosses ligados a ele estão com revisão vencida. Marque os que você repassou de fato:</p>
+  ${c.slice(0,12).map(lin).join('')}${c.length>12?`<details><summary class="rt-mini">mais ${c.length-12}</summary>${c.slice(12).map(lin).join('')}</details>`:''}
+  <p style="margin-top:8px">Como foi? <select id="rep-q"><option value="4">🙂 Lembrei bem</option><option value="3">😐 Com dificuldade</option><option value="5">😄 Sabia de cor</option></select></p>
+  <p><button type="button" class="rt-kn rt-sm" onclick="repassarAplicar()">Concluir marcados</button> <button type="button" class="rt-kn rt-sm" onclick="closeModal()">Agora não</button></p></div>`);
+}
 function toggleKnown(id){st.k=st.k||{};if(st.k[id])delete st.k[id];else st.k[id]=1;save();render()}
 function setQA(id,f,v,n){const vazio=v==='';v=Math.max(0,parseInt(v,10)||0);const pôr=(o)=>{if(vazio)delete o[f];else o[f]=v};
  if(n){st.r[id]=st.r[id]||{};st.r[id][n]=st.r[id][n]||{d:today()};pôr(st.r[id][n])}
@@ -33465,7 +33582,8 @@ function revCusto(){
   if(+db.revCustoMin)return Math.max(1,+db.revCustoMin); // ajuste manual, se houver
   return revCustoMedido()||REV_CUSTO_PADRAO;
 }
-function revPorDia(){return Math.max(1,Math.floor(revOrcamento()/revCusto()));}
+function revPorDia(){if(db.revTeto>0)return db.revTeto;   // teto fixo escolhido pela pessoa (padrão 15)
+  return Math.max(1,Math.floor(revOrcamento()/revCusto()));}
 
 // Última vez que você olhou o assunto INTEIRO: a revisão concluída mais recente, ou o
 // primeiro estudo se ainda não houve nenhuma.
@@ -34276,6 +34394,7 @@ function renderDashboardInterno(){
   renderRenewalBanner();
   dashFaixaHojeRender();
   roteiroCardRender();roteiroBadgeRender();roteiroBarraRender();
+  hojeClasse();hojeRevisoesRender();
   const today=todayStr();
   let totBoss=0,totMini=0,totRevDone=0,totRevOver=0,p30=0,p70=0,p100=0;
   const kingdoms=[];
