@@ -69,6 +69,10 @@ fazer merge (squash) na branch base. Não crie PR sem que o trabalho esteja pron
   Mapeamento por semelhança de nome a partir do sitemap público, corrigido à mão, 291 páginas verificadas (200).
   A lista de questões é protegida por Cloudflare para robôs (só o navegador do usuário abre). Banca não vai na URL:
   FCC, FGV, CEBRASPE, IDECAN, AOCP ficam como botões de copiar. O usuário tem conta no Gran (nunca pedir login/senha).
+  **Placar (v329):** o usuário faz as questões no Gran (banco sempre atualizado), então o app NÃO guarda enunciados novos.
+  No modal do Gran há "Lançar resultado" (questões/acertos) → `db.roteiro.g[idTema][data]={q,a}` (somado em `qaOf`/`atividades`) e
+  `db.questoesPorDia`. "Pontos fracos" do Roteiro abre o Gran. Botão "Tamanho do app" na tela Acervo (`tamanhoAppAbrir`).
+  Aposentar o acervo/treino interno ainda NÃO foi feito (depende de medir o tamanho real na conta dele).
 
 ## Painel (dashboard) — layout
 - Grade de duas colunas (`.dash-col-hoje` e `.dash-diag`), equilibradas por `dashBalancear()`. O card do roteiro fica no
