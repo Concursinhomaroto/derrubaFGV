@@ -85,6 +85,12 @@ fazer merge (squash) na branch base. Não crie PR sem que o trabalho esteja pron
   Aposentar o acervo/treino interno ainda NÃO foi feito (depende de medir o tamanho real na conta dele).
 
 ## Painel (dashboard) — layout
+- **Painel v3 (v340):** `body.painel3` (`p3Ativo/p3Alternar`; link "usar o painel antigo" volta). `p3Montar` MOVE os contêineres
+  existentes por id/classe para a nova estrutura (as funções de render antigas continuam valendo). Ordem: AGORA (hero + ▶ COMEÇAR) →
+  abas Fila (Roteiro / Revisões 5 linhas + "ver as N" / Flashcards) → COMO ESTOU (prova, meta, streak, questões + faixa de nível/XP,
+  link para a tela Conquistas) → RUMO À PROVA (barras por matéria) → acordeões `.p3-det` fechados (Tempo e flashcards, Por que você
+  erra, Desempenho, Conquistas e ranking, Agenda semanal) → Totais → Mensagem do dia. Coluna única (sem grade de 2 colunas).
+  Hook em `renderDashboardInterno`: `p3Montar` (1x) + `hojeClasse` + `hojeRevisoesRender` + `p3Render`.
 - Grade de duas colunas (`.dash-col-hoje` e `.dash-diag`), equilibradas por `dashBalancear()`. O card do roteiro fica no
   topo da coluna direita para não deixar vazio embaixo.
 - Preferência do usuário (repetida várias vezes): **compacto, organizado, sem espaço vazio, sem blocos duplicados**,
