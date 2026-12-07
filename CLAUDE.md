@@ -72,6 +72,9 @@ fazer merge (squash) na branch base. Não crie PR sem que o trabalho esteja pron
   **Placar (v329):** o usuário faz as questões no Gran (banco sempre atualizado), então o app NÃO guarda enunciados novos.
   No modal do Gran há "Lançar resultado" (questões/acertos) → `db.roteiro.g[idTema][data]={q,a}` (somado em `qaOf`/`atividades`) e
   `db.questoesPorDia`. "Pontos fracos" do Roteiro abre o Gran. Botão "Tamanho do app" na tela Acervo (`tamanhoAppAbrir`).
+  **Gran por reino/chefão/miniboss (v332):** botões `granAppAbrir(tipo,id)` nas telas de reino; busca por semelhança de nome
+  em `#gran-indice` (6 mil slugs públicos: enfermagem, SUS, português, RL, matemática, adm., constitucional, informática).
+  Usuário decidiu NÃO suprimir o acervo (pouco peso). O que incha o app é `topics` (7,7 MB) e `flashcards`.
   Aposentar o acervo/treino interno ainda NÃO foi feito (depende de medir o tamanho real na conta dele).
 
 ## Painel (dashboard) — layout
