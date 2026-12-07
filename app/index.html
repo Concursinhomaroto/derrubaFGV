@@ -6225,7 +6225,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v329';
+const APP_VERSION='v330';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -17816,9 +17816,13 @@ async function tamanhoAppAbrir(){
     }
     let est='';
     try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();est=`<p class="rt-mini">Uso total do app neste aparelho: <b>${fmt(e.usage||0)}</b>${e.quota?' de ~'+fmt(e.quota)+' disponíveis':''}.</p>`;}}catch(e){}
+    // O que mais pesa DENTRO do registro principal (é ele que carrega a cada abertura e é clonado a cada save)
+    let top='';
+    try{const pr=payloadParaFirebase();const l=Object.keys(pr).map(k=>[k,tam(pr[k])]).sort((a,b)=>b[1]-a[1]).slice(0,8);
+      top=`<p class="rt-mini" style="margin:10px 0 4px"><b>Maiores partes do registro principal:</b></p><table style="width:100%;font-size:12px"><tbody>${l.map(([k,b])=>`<tr><td>${escapeHtml(k)}</td><td style="text-align:right;font-weight:700">${fmt(b)}</td></tr>`).join('')}</tbody></table>`;}catch(e){}
     const max=Math.max(1,...linhas.map(x=>x[1]));
     const tab=linhas.map(([n,b])=>`<tr><td>${n}</td><td style="text-align:right;font-weight:700">${fmt(b)}</td><td style="width:90px"><div style="height:8px;border-radius:4px;background:var(--accent);width:${Math.round(b/max*100)}%;min-width:2px"></div></td></tr>`).join('');
-    openModal('📦 Tamanho do app',`<table style="width:100%;font-size:13px;border-collapse:collapse"><tbody>${tab}</tbody></table><p class="rt-mini" style="margin-top:8px">Tamanhos do conteúdo em texto (JSON), sem compressão, exceto onde indicado.</p>${gz}${est}`);
+    openModal('📦 Tamanho do app',`<table style="width:100%;font-size:13px;border-collapse:collapse"><tbody>${tab}</tbody></table>${top}<p class="rt-mini" style="margin-top:8px">Tamanhos do conteúdo em texto (JSON), sem compressão, exceto onde indicado.</p>${gz}${est}`);
   }catch(e){openModal('📦 Tamanho do app','<p>Não consegui calcular: '+escapeHtml(String(e&&e.message||e))+'</p>');}
 }
 function simGeralConfigHTML(){
