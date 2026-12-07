@@ -12228,7 +12228,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v337';
+const APP_VERSION='v338';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -14358,17 +14358,26 @@ function audPropostaDesenhar(){
 // resolvidos para os chefões da conta (sem acento/maiúscula; "Reino > Chefão" desempata). null = não precisa de miniboss.
 function audImportAnalisar(txt){
   let o;try{o=JSON.parse(txt);}catch(e){return{erro:'O código não é um JSON válido: '+e.message};}
-  if(!o||typeof o!=='object'||Array.isArray(o))return{erro:'O código precisa ser um objeto { "idDoTema": "Chefão" }.'};
+  if(!o||typeof o!=='object'||Array.isArray(o))return{erro:'O código precisa ser um objeto.'};
+  // Formato compacto, agrupado por chefão: {"Nome do chefão":["esp01","esp02"],"__nao_precisa__":["ext25"]}
+  const idsTodos=new Set(Object.keys((DATA&&DATA.topics)||{}));
+  const ks=Object.keys(o);
+  if(ks.length&&ks.every(k=>Array.isArray(o[k]))&&!ks.some(k=>idsTodos.has(k))){
+    const inv={};
+    ks.forEach(k=>o[k].forEach(id=>{(inv[id]=inv[id]||[]).push(k);}));
+    Object.keys(inv).forEach(id=>{inv[id]=inv[id].includes('__nao_precisa__')?null:inv[id];});
+    o=inv;
+  }
   const ch=audCands().filter(c=>c.tipo==='chefão');
   const achar=nome=>{
     const n=granAppNorm(nome).trim();
     const [k,c]=n.includes('>')?n.split('>').map(x=>x.trim()):[null,n];
     return ch.filter(x=>granAppNorm(x.n).trim()===c&&(!k||granAppNorm(x.ctx).trim()===k));
   };
-  const ids=new Set(ALL.map(s=>s.id)),ok=[],sem=[],nao=[],amb=[];
+  const ids=idsTodos,ok=[],sem=[],nao=[],amb=[];
   Object.keys(o).forEach(id=>{
     if(!ids.has(id)){nao.push(id+' (tema inexistente)');return;}
-    const it=ALL.find(s=>s.id===id),v=o[id];
+    const it=ALL.find(s=>s.id===id)||{id,t:DATA.topics[id].t,m:DATA.topics[id].m},v=o[id];
     if(v===null){ok.push({it,refs:[],txt:'não precisa'});return;}
     const nomes=Array.isArray(v)?v:[v],refs=[],tx=[];
     nomes.forEach(nm=>{const r=achar(nm);
