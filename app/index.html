@@ -12228,7 +12228,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v336';
+const APP_VERSION='v337';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -14354,8 +14354,45 @@ function audPropostaDesenhar(){
   <p><button type="button" class="rt-kn rt-sm" onclick="roteiroAud('pa')">Aplicar ${n} marcados</button> <button type="button" class="rt-kn rt-sm" onclick="roteiroAud('pc')">Copiar relatório</button> <button type="button" class="rt-kn rt-sm" onclick="roteiroAud('pb')">‹ Voltar</button></p>
   ${blocos||'<p>Não encontrei nenhuma sugestão. Use a lista pela Auditoria.</p>'}</div>`);
 }
+// Importar vínculos por código: {"esp01":"Nome do chefão","esp02":["Chefão A","Chefão B"],"sus05":null}. Os NOMES são
+// resolvidos para os chefões da conta (sem acento/maiúscula; "Reino > Chefão" desempata). null = não precisa de miniboss.
+function audImportAnalisar(txt){
+  let o;try{o=JSON.parse(txt);}catch(e){return{erro:'O código não é um JSON válido: '+e.message};}
+  if(!o||typeof o!=='object'||Array.isArray(o))return{erro:'O código precisa ser um objeto { "idDoTema": "Chefão" }.'};
+  const ch=audCands().filter(c=>c.tipo==='chefão');
+  const achar=nome=>{
+    const n=granAppNorm(nome).trim();
+    const [k,c]=n.includes('>')?n.split('>').map(x=>x.trim()):[null,n];
+    return ch.filter(x=>granAppNorm(x.n).trim()===c&&(!k||granAppNorm(x.ctx).trim()===k));
+  };
+  const ids=new Set(ALL.map(s=>s.id)),ok=[],sem=[],nao=[],amb=[];
+  Object.keys(o).forEach(id=>{
+    if(!ids.has(id)){nao.push(id+' (tema inexistente)');return;}
+    const it=ALL.find(s=>s.id===id),v=o[id];
+    if(v===null){ok.push({it,refs:[],txt:'não precisa'});return;}
+    const nomes=Array.isArray(v)?v:[v],refs=[],tx=[];
+    nomes.forEach(nm=>{const r=achar(nm);
+      if(r.length===1){refs.push(r[0].ref);tx.push(r[0].n);}
+      else if(r.length>1){refs.push(r[0].ref);tx.push(r[0].n+' (havia '+r.length+' com esse nome; usei o 1º)');amb.push(nm);}
+      else sem.push(it.t+' → "'+nm+'" não existe');});
+    if(refs.length)ok.push({it,refs,txt:tx.join(' + ')});
+  });
+  return{ok,sem,nao,amb};
+}
+function audImportDesenhar(){
+  const R=AUD.imp;
+  openModal('📥 Importar vínculos',`<div class="rt-fd">
+  <p class="rt-mini">Cole o código que eu te passei (um JSON: tema → nome do chefão). O app confere os nomes com os seus chefões e mostra o relatório antes de gravar.</p>
+  <textarea id="rt-aud-imp" rows="5" style="width:100%;padding:8px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px;font-size:12px">${esc(AUD.impTxt||'')}</textarea>
+  <p><button type="button" class="rt-kn rt-sm" onclick="roteiroAud('ia',document.getElementById('rt-aud-imp').value)">Conferir</button> <button type="button" class="rt-kn rt-sm" onclick="roteiroAud('pb')">‹ Voltar</button></p>
+  ${R?(R.erro?`<p style="color:var(--red-t)">${esc(R.erro)}</p>`:`<p><b>${R.ok.length}</b> temas serão vinculados${R.sem.length?` · <b style="color:var(--red-t)">${R.sem.length}</b> com chefão inexistente`:''}${R.nao.length?` · ${R.nao.length} ids inválidos`:''}.</p>
+  ${R.ok.length?`<p><button type="button" class="rt-kn rt-sm" onclick="roteiroAud('iA')">Aplicar ${R.ok.length} vínculos</button></p>`:''}
+  ${R.sem.length?`<p class="rt-mini"><b>Não encontrei:</b></p><ul class="rt-mini">${R.sem.slice(0,30).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+  <details><summary class="rt-mini">Ver os ${R.ok.length} vínculos</summary><ul class="rt-mini">${R.ok.map(x=>`<li>${esc(x.it.t.slice(0,70))} → <b>${esc(x.txt)}</b></li>`).join('')}</ul></details>`):''}</div>`);
+}
 function audDesenhar(){
   const a=AUD.r,tot=a.feito.length+a.pend.length;
+  if(AUD.view==='imp')return audImportDesenhar();
   if(AUD.view==='prop')return audPropostaDesenhar();
   if(AUD.pick!=null)return audPicker();
   const porMat={};a.pend.forEach((x,i)=>{(porMat[x.it.m]=porMat[x.it.m]||[]).push([x,i]);});
@@ -14365,7 +14402,7 @@ function audDesenhar(){
   openModal('🔎 Auditoria: Roteiro × seu app',`<div class="rt-fd">
   <p><b>${a.feito.length}</b> de ${tot} temas já resolvidos · <b>${a.pend.length}</b> pendentes. Você tem ${a.nC} chefões.</p>
   <p class="rt-mini">Ligue cada tema do Roteiro ao <b>chefão</b> (cobre todos os minibosses dele). Assim cada chefão passa a mostrar o andamento do Roteiro. Nada é criado nem apagado. "Não precisa" tira o tema da lista.</p>
-  <p><button type="button" class="rt-kn rt-sm" onclick="roteiroAud('P')">🪄 Propor vínculos automáticos</button> ${(st.mLote&&st.mLote.length)?`<button type="button" class="rt-kn rt-sm" onclick="roteiroAud('pu')">Desfazer último lote (${st.mLote.length})</button>`:''}</p>
+  <p><button type="button" class="rt-kn rt-sm" onclick="roteiroAud('P')">🪄 Propor vínculos automáticos</button> <button type="button" class="rt-kn rt-sm" onclick="roteiroAud('I')">📥 Importar vínculos</button> ${(st.mLote&&st.mLote.length)?`<button type="button" class="rt-kn rt-sm" onclick="roteiroAud('pu')">Desfazer último lote (${st.mLote.length})</button>`:''}</p>
   <p><button type="button" class="rt-kn rt-sm" onclick="roteiroAud('e')">Copiar estrutura do app</button> <span class="rt-mini">(reino › chefão › miniboss, para me mandar)</span></p>
   ${blocos||'<p>🎉 Todos os temas resolvidos.</p>'}</div>`);
 }
@@ -14391,6 +14428,13 @@ function audOp(op,a,b){
   else if(op==='c'){AUD.pick=null;audDesenhar();}
   else if(op==='b'){const el=document.getElementById('rt-aud-res');if(el)el.innerHTML=audResultados(a);}
   else if(op==='P'){audProposta();audDesenhar();}
+  else if(op==='I'){AUD.view='imp';AUD.imp=null;audDesenhar();}
+  else if(op==='ia'){AUD.impTxt=a;AUD.imp=audImportAnalisar(a);audDesenhar();}
+  else if(op==='iA'){
+    rtSync();if(!AUD.imp||!AUD.imp.ok)return;const lote=[];
+    AUD.imp.ok.forEach(x=>{st.m[x.it.id]=x.refs;lote.push(x.it.id);});
+    st.mLote=lote;save();AUD.view=null;AUD.imp=null;AUD.r=audCalc();toast('✅ '+lote.length+' vínculos aplicados. Dá para desfazer.','var(--green)');audDesenhar();
+  }
   else if(op==='pt'){const x=AUD.prop[a];if(x)x.on=!x.on;audDesenhar();}
   else if(op==='pb'){AUD.view=null;audDesenhar();}
   else if(op==='pc'){try{navigator.clipboard.writeText(audRelatorio()).then(()=>toast('📋 Relatório copiado.','var(--green)'),()=>toast('Não consegui copiar.'));}catch(e){toast('Não consegui copiar.');}}
