@@ -12228,7 +12228,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v334';
+const APP_VERSION='v335';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -13916,6 +13916,14 @@ function roteiroBarraRender(){
 function roteiroBarraClick(ev){const b=ev.target.closest('button');if(!b)return;if(b.dataset.rtgo)showScreen('roteiro');}
 function roteiroGran(id){try{roteiroGet().gran(id);}catch(e){console.warn(e);}}
 function roteiroAuditoria(){try{roteiroGet().auditoria();}catch(e){console.warn(e);}}
+function roteiroChefaoAbrir(tid){try{roteiroGet().chefaoModal(tid);}catch(e){console.warn(e);}}
+// Resumo barato (sem montar o Roteiro) para o selo do chefão: quantos temas ligados e quantos feitos
+function roteiroChefaoStats(topic){
+  const r=db.roteiro;if(!r||!r.m||!topic)return null;
+  const subs=new Set((topic.subtopics||[]).map(s=>s.id));let tot=0,fe=0;
+  Object.keys(r.m).forEach(id=>{const refs=r.m[id]||[];if(refs.some(x=>x==='T:'+topic.id||subs.has(x))){tot++;if(r.s&&r.s[id])fe++;}});
+  return tot?{tot,fe}:null;
+}
 function roteiroAud(op,a,b){try{roteiroGet().audOp(op,a,b);}catch(e){console.warn(e);}}
 function roteiroGranLancar(id){try{roteiroGet().granLancar(id);}catch(e){console.warn(e);}}
 function roteiroGranCopiar(t){try{navigator.clipboard.writeText(t).then(()=>toast('📋 Copiado: '+t,'var(--green)'),()=>toast('Copie manualmente: '+t));}catch(e){toast('Copie manualmente: '+t);}}
@@ -14286,7 +14294,7 @@ function audCands(){   // tudo que o usuário tem: chefões e minibosses
   const c=[];
   Object.keys(db.topics||{}).forEach(kid=>{const k=(db.kingdoms||[]).find(x=>x.id===kid);const kn=k?k.name:'';
     (db.topics[kid]||[]).forEach(t=>{
-      c.push({ref:'T:'+t.id,tipo:'chefão',n:t.name,ctx:kn,nSub:(t.subtopics||[]).length,tk:new Set(audToks(t.name))});
+      c.push({ref:'T:'+t.id,tipo:'chefão',n:t.name,ctx:kn,nSub:(t.subtopics||[]).length,tk:new Set(audToks(t.name+' '+(t.subtopics||[]).map(s=>s.name).join(' ')))});
       (t.subtopics||[]).forEach(s=>c.push({ref:s.id,tipo:'miniboss',n:s.name,ctx:kn+' › '+t.name,tk:new Set(audToks(s.name))}));
     });});
   return c;
@@ -14296,7 +14304,7 @@ function audNomeDe(ref){
 }
 function audCalc(){
   rtSync();
-  const cands=audCands(),itens=ALL.filter(s=>s.k==='c');
+  const cands=audCands().filter(c=>c.tipo==='chefão'),itens=ALL.filter(s=>s.k==='c');
   const df={};cands.forEach(c=>c.tk.forEach(t=>df[t]=(df[t]||0)+1));
   const w=t=>1/Math.log(2+(df[t]||0));
   const r={feito:[],pend:[],nC:cands.length};
@@ -14309,11 +14317,11 @@ function audCalc(){
       let sh=0,wc=0;c.tk.forEach(t=>{wc+=w(t);if(itk.has(t))sh+=w(t);});
       if(!sh)return;
       // cobre o nome do candidato (miniboss curto dentro de um título longo) e o título (chefão amplo)
-      const s=Math.max(sh/wc*0.9,sh/Math.sqrt(wi*wc));
+      const s=sh/Math.sqrt(wi*wc);
       sc.push({c,s});
     });
     sc.sort((a,b)=>b.s-a.s);
-    r.pend.push({it,top:sc.slice(0,3).filter(x=>x.s>=0.3)});
+    r.pend.push({it,top:sc.slice(0,3).filter(x=>x.s>=0.2)});
   });
   return r;
 }
@@ -14330,8 +14338,8 @@ function audDesenhar(){
     ${x.top.map(t=>`<div style="margin-top:3px"><button type="button" class="rt-kn rt-sm" onclick="roteiroAud('v',${i},'${esc(t.c.ref)}')">Vincular</button> <span class="rt-mini">${t.c.tipo==='chefão'?'🐲 chefão':'👾'} <b>${esc(t.c.n)}</b> · ${esc(t.c.ctx)}</span></div>`).join('')}
     <div style="margin-top:4px"><button type="button" class="rt-kn rt-sm" onclick="roteiroAud('p',${i})">Escolher outro…</button> <button type="button" class="rt-kn rt-sm" onclick="roteiroAud('i',${i})" title="Este tema não tem miniboss e não precisa ter">Não precisa</button></div></div>`).join('')}</details>`).join('');
   openModal('🔎 Auditoria: Roteiro × seu app',`<div class="rt-fd">
-  <p><b>${a.feito.length}</b> de ${tot} temas já resolvidos · <b>${a.pend.length}</b> pendentes. Você tem ${a.nC} chefões/minibosses.</p>
-  <p class="rt-mini">Ligue cada tema do Roteiro ao chefão (cobre todos os minibosses dele) ou ao miniboss que já existe. Nada é criado nem apagado. "Não precisa" tira o tema da lista.</p>
+  <p><b>${a.feito.length}</b> de ${tot} temas já resolvidos · <b>${a.pend.length}</b> pendentes. Você tem ${a.nC} chefões.</p>
+  <p class="rt-mini">Ligue cada tema do Roteiro ao <b>chefão</b> (cobre todos os minibosses dele). Assim cada chefão passa a mostrar o andamento do Roteiro. Nada é criado nem apagado. "Não precisa" tira o tema da lista.</p>
   <p><button type="button" class="rt-kn rt-sm" onclick="roteiroAud('e')">Copiar estrutura do app</button> <span class="rt-mini">(reino › chefão › miniboss, para me mandar)</span></p>
   ${blocos||'<p>🎉 Todos os temas resolvidos.</p>'}</div>`);
 }
@@ -14361,6 +14369,18 @@ function audOp(op,a,b){
       return (k?k.name:kid)+'\n'+(db.topics[kid]||[]).map(tp=>'  - '+tp.name+'\n'+(tp.subtopics||[]).map(s=>'      · '+s.name).join('\n')).join('\n');}).join('\n');
     try{navigator.clipboard.writeText(t).then(()=>toast('📋 Estrutura copiada. Cole aqui no chat.','var(--green)'),()=>toast('Não consegui copiar.'));}catch(e){toast('Não consegui copiar.');}
   }
+}
+// Temas do Roteiro ligados a um chefão (direto ou por algum miniboss dele) e como estão
+function chefaoModal(tid){
+  rtSync();if(P.key!==st.plan)loadPlan();
+  let topic=null;Object.keys(db.topics||{}).forEach(k=>(db.topics[k]||[]).forEach(t=>{if(t.id===tid)topic=t;}));
+  if(!topic)return;
+  const subs=new Set((topic.subtopics||[]).map(s=>s.id));
+  const its=ALL.filter(s=>s.k==='c'&&(st.m[s.id]||[]).some(r=>r==='T:'+tid||subs.has(r)));
+  const fe=its.filter(s=>done(s.id)).length;
+  let Q=0,A=0;its.forEach(s=>{const x=qaOf(s.id);Q+=x.q;A+=x.a;});
+  const lin=s=>{const x=qaOf(s.id),p=pc(x.a,x.q);return `<li style="margin:4px 0">${done(s.id)?'✅':'⬜'} ${esc(s.t)}${x.q?` <span class="rt-mini">· ${x.a}/${x.q} (${p}%)</span>`:''}</li>`;};
+  openModal('🧭 Roteiro neste chefão — '+esc(topic.name),`<div class="rt-fd"><p><b>${fe} de ${its.length}</b> temas feitos${Q?` · ${A}/${Q} questões (${pc(A,Q)}%)`:''}.</p><ul style="padding-left:6px;list-style:none">${its.map(lin).join('')}</ul><p><button type="button" class="rt-kn rt-sm" onclick="closeModal();showScreen('roteiro')">Abrir o Roteiro</button></p></div>`);
 }
 function fecharDia(){
   rtSync();if(P.key!==st.plan)loadPlan();compute();
@@ -14495,7 +14515,7 @@ ROOT.addEventListener('change',e=>{const t=e.target;rtSync();
  if(t.id==='dpick'&&t.value){ui.date=clampDate(t.value);render()}
  else if(t.id==='wsel'){ui.week=+t.value;render()}
  else if(t.dataset.qa){setQA(t.dataset.qa,t.dataset.f,t.value,t.dataset.n);render()}});
-return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,gran,granLancar,auditoria,audOp,
+return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,gran,granLancar,auditoria,audOp,chefaoModal,
   alternar(id){rtSync();if(P.key!==st.plan)loadPlan();toggle(id)},
   alternarRev(id,n){rtSync();toggleRev(id,n)}};
 }
@@ -16904,6 +16924,7 @@ function renderTopics(){
         <div class="topic-meta">
           <span>👾 ${subs.length}</span>
           <span class="time-chip"><i class="fa fa-clock"></i> ${fmtTime(studied)}</span>
+          ${(()=>{const rs=roteiroChefaoStats(topic);return rs?`<span class="time-chip" style="cursor:pointer;color:var(--accent)" onclick="event.stopPropagation();roteiroChefaoAbrir('${topic.id}')" title="Temas do Roteiro ligados a este chefão">🧭 ${rs.fe}/${rs.tot}</span>`:'';})()}
           ${pending>0?`<span style="background:rgba(220,38,38,0.1);color:var(--red-t);border:1.5px solid rgba(220,38,38,0.3);border-radius:8px;padding:2px 7px;font-size:10px;font-weight:900">${pending} atrasado${pending===1?'':'s'}</span>`:''}
         </div>
         <button class="btn btn-sm" title="Puxa para HOJE a revisão de todos os minibosses já estudados deste chefão. Quem tinha revisão marcada para a frente é antecipado; quem não tinha ganha uma. Não cria revisão para miniboss que você ainda não estudou." style="background:linear-gradient(135deg,rgba(108,71,255,0.12),rgba(79,70,229,0.12));border:1.5px solid var(--border2);color:var(--accent);font-size:12px" onclick="event.stopPropagation();intensiveTraining('${topic.id}')"><i class="fa fa-fire" style="color:var(--orange-t)"></i> Revisar hoje</button>
