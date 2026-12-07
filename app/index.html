@@ -3936,6 +3936,23 @@ body.vista-agenda .dash-v2>*:not(.dash-agenda){display:none;}
        3. Diagnóstico à direita, em abas (só mostram/escondem os mesmos contêineres);
        4. Mais números, recolhível.
        Todo contêiner onde o JS escreve continua com o mesmo id — só mudou de lugar. -->
+  <div class="p3" id="p3">
+    <section class="p3-agora" id="p3-agora"></section>
+    <div class="p3-meio">
+      <section class="section-card p3-fila">
+        <div class="p3-abas" id="p3-abas"></div>
+        <div id="p3-pn-rot"></div><div id="p3-pn-rev"></div><div id="p3-pn-fc"></div>
+      </section>
+      <aside class="section-card p3-como">
+        <div class="p3-como-t">COMO ESTOU</div>
+        <div id="p3-como-lista"></div>
+        <div id="p3-conq"></div>
+      </aside>
+    </div>
+    <section class="section-card p3-rumo" id="p3-rumo"></section>
+    <div class="p3-analise" id="p3-analise"></div>
+    <div class="p3-pie"><a class="dash-verlink" onclick="p3Alternar()">usar o painel antigo</a></div>
+  </div>
   <div class="dash-fold dash-v2">
 
     <div class="dash-faixa">
@@ -10448,6 +10465,66 @@ raciocinio-logico-volume-dos-paralelepipedos-cubo-e-cilindro-425352</script>
 #roteiro-card{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;}
 #roteiro-wrap{margin:0 0 16px;padding:0 0 14px;border-bottom:1.5px dashed var(--border);}
 body.hoje-unico .dash-hoje{display:none;}
+/* ===== PAINEL v3 ===== */
+body.painel3 .dash-fold.dash-v2{display:none;}
+#p3,#screen-dashboard #p3{--rt-esp:#0f766e;--rt-sus:#1d4ed8;--rt-por:#b45309;--rt-leg:#7e22ce;--rt-ext:#4d7c0f;}
+:root[data-theme="dark"] #p3{--rt-esp:#5eead4;--rt-sus:#93c5fd;--rt-por:#fdba74;--rt-leg:#d8b4fe;--rt-ext:#bef264;}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #p3{--rt-esp:#5eead4;--rt-sus:#93c5fd;--rt-por:#fdba74;--rt-leg:#d8b4fe;--rt-ext:#bef264;}}
+.p3{display:flex;flex-direction:column;gap:16px;margin:0 0 18px;}
+.p3-agora{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:center;padding:18px 22px;border-radius:18px;background:linear-gradient(135deg,var(--accent),#4338ca);color:#fff;}
+.p3-ag-lbl{font-size:11px;font-weight:900;letter-spacing:.14em;opacity:.8;}
+.p3-ag-tit{font-size:20px;font-weight:900;line-height:1.25;margin:2px 0;overflow-wrap:anywhere;}
+.p3-ag-sub{font-size:13px;opacity:.9;}
+.p3-ag-btn{border:0;border-radius:14px;padding:14px 26px;font-size:15px;font-weight:900;letter-spacing:.04em;background:#fff;color:#3730a3;cursor:pointer;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.25);}
+.p3-ag-btn:hover{transform:translateY(-1px);}
+.p3-ag-prog{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;}
+.p3-ag-chips{display:flex;gap:8px;flex-wrap:wrap;}
+.p3-ag-chips span{background:rgba(255,255,255,.18);border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;}
+.p3-ag-n{font-size:12px;opacity:.9;font-weight:700;}
+.p3-bar{position:relative;height:9px;border-radius:6px;background:rgba(127,127,127,.22);overflow:visible;}
+.p3-bar>i{display:block;height:100%;border-radius:6px;background:#fff;}
+.p3-bar>u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);opacity:.55;text-decoration:none;}
+.p3-meio{display:flex;flex-direction:column;gap:16px;}
+.p3-fila,.p3-como,.p3-rumo{margin:0!important;padding:14px 16px;}
+.p3-abas{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;}
+.p3-aba{border:1.5px solid var(--border);background:transparent;color:var(--muted);border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:800;cursor:pointer;}
+.p3-aba.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+.p3-p{font-size:13px;color:var(--muted);}
+.p3-fila #roteiro-card{margin:0;gap:6px;}
+.p3-fila #roteiro-card .dash-head{display:none;}
+.p3-fila #roteiro-card .rt-card-chips,.p3-fila #roteiro-card .rt-card-plano{display:none;}
+.p3-como-t{font-size:11px;font-weight:900;letter-spacing:.12em;color:var(--muted);margin:0 0 8px;}
+#p3-como-lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;}
+#p3-como-lista>*{height:auto!important;min-height:0!important;max-height:none!important;flex:0 0 auto!important;aspect-ratio:auto!important;}
+.p3-como .section-card.gamify-card{display:flex;align-items:center;gap:10px;margin:0!important;padding:8px 10px!important;min-height:0;background:var(--panel)!important;border:1px solid var(--border)!important;box-shadow:none!important;width:100%;text-align:left;}
+.p3-como .gamify-card .gamify-val{font-size:18px!important;color:var(--text)!important;}
+.p3-como .gamify-card .gamify-lbl,.p3-como .gamify-card .gamify-sub{color:var(--muted)!important;font-size:11px!important;}
+.p3-como .gamify-icon{font-size:20px!important;}
+#p3-conq{margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 18px;align-items:center;}
+#p3-conq .p3-bar{grid-column:1/-1;order:2;}
+#p3-conq .p3-nivel:last-child{grid-column:1/-1;order:3;}
+.p3-nivel{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:13px;flex-wrap:wrap;}
+.p3-mini{font-size:11px;color:var(--muted);}
+.p3-bar-xp>i{background:var(--accent);}
+.p3-rumo-cab{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 10px;}
+.p3-rumo-cab .dash-verlink{margin-left:auto;}
+.p3-rumo-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px 18px;}
+.p3-rm-t{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;}
+.p3-rm-t span{font-weight:800;color:var(--c);}
+.p3-rm .p3-bar>i{background:var(--c);}
+.p3-analise{display:flex;flex-direction:column;gap:8px;}
+.p3-det{border:1px solid var(--border);border-radius:14px;background:var(--panel);}
+.p3-det>summary{cursor:pointer;list-style:none;padding:12px 16px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
+.p3-det>summary::-webkit-details-marker{display:none;}
+.p3-det>summary::after{content:'▾';margin-left:auto;color:var(--muted);}
+.p3-det[open]>summary::after{content:'▴';}
+.p3-det-t{font-weight:900;font-size:14px;}
+.p3-det-d{font-size:12px;color:var(--muted);}
+.p3-det-b{padding:4px 16px 16px;display:flex;flex-direction:column;gap:14px;}
+.p3-det-b .section-card{box-shadow:none;border:0;background:transparent;padding:0;margin:0!important;}
+.p3-pie{display:flex;justify-content:flex-end;margin:0 0 12px;}
+@media (max-width:900px){.p3-agora{grid-template-columns:minmax(0,1fr);padding:16px;}.p3-ag-btn{width:100%;}.p3-ag-tit{font-size:18px;}}
+
 #roteiro-card .dash-head{margin:0;}
 .rt-card-plano{font-size:11.5px;color:var(--muted);flex:1;min-width:0;}
 .rt-card-go{border:1px solid var(--border);background:var(--panel);color:var(--accent);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;min-height:32px;white-space:nowrap;}
@@ -12231,7 +12308,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v339';
+const APP_VERSION='v340';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -13930,24 +14007,27 @@ function revTetoEditar(){
 function hojeRevisoesRender(){
   const el=document.getElementById('hoje-revisoes');if(!el)return;
   try{
-    if(hojeAntigo()){el.innerHTML=`<div style="text-align:right"><a class="dash-verlink" onclick="hojeAntigoAlternar()">usar painel unificado →</a></div>`;return;}
-    const n=numerosDoDia(),teto=revPorDia(),dia=n.fila.slice(0,teto);
+    if(!p3Montado&&hojeAntigo()){el.innerHTML=`<div style="text-align:right"><a class="dash-verlink" onclick="hojeAntigoAlternar()">usar painel unificado →</a></div>`;return;}
+    const n=numerosDoDia(),teto=revPorDia();
+    const dia=n.fila.slice(0,(p3Montado&&!p3RevTodas)?5:teto);
     const atr=n.atrasadas;
     const lin=dia.map(c=>`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:13px">
       <button type="button" class="btn btn-xs btn-ghost" onclick="showSubRevisions('${c.sub.id}','${c.topic.id}')">Revisar</button>
       <span style="flex:1;min-width:0"><b>${escapeHtml(c.sub.name)}</b><br><span style="font-size:11px;color:var(--muted)">${escapeHtml(c.kingdom.name)} › ${escapeHtml(c.topic.name)}</span></span>
       ${(c.atraso||0)>0?`<span style="font-size:10px;font-weight:900;color:var(--red-t)">${c.atraso}d</span>`:''}</div>`).join('');
     const resto=Math.max(0,n.fila.length-dia.length);
+    const noDia=Math.min(teto,n.fila.length);
     el.innerHTML=`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 6px">
       <b style="font-size:14px">🔁 Revisões do dia</b>
-      <span style="font-size:11px;color:var(--muted)">${dia.length} de no máx. ${teto}${resto?` · +${resto} esperando`:''}${atr?` · <span style="color:var(--red-t);font-weight:800">${atr} atrasadas</span>`:''}</span>
+      <span style="font-size:11px;color:var(--muted)">${noDia} no dia (teto ${teto})${n.fila.length>teto?` · +${n.fila.length-teto} esperando`:''}${atr?` · <span style="color:var(--red-t);font-weight:800">${atr} atrasadas</span>`:''}</span>
       <button type="button" class="btn btn-xs btn-ghost" onclick="revTetoEditar()" title="Mudar o teto diário">teto ✎</button></div>
     ${lin||'<div style="font-size:12px;color:var(--muted);padding:4px 0">Nada para revisar hoje. 🎉</div>'}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      ${p3Montado&&noDia>5?`<button type="button" class="btn btn-xs btn-ghost" onclick="p3RevTodas=!p3RevTodas;hojeRevisoesRender()">${p3RevTodas?'mostrar menos':'ver as '+noDia}</button>`:''}
       ${atr>teto?`<button type="button" class="btn btn-xs btn-gold" onclick="revReorganizarAbrir()">Reorganizar ${atr} atrasadas (${teto}/dia)</button>`:''}
       ${db.revReorgUndo&&db.revReorgUndo.itens&&db.revReorgUndo.itens.length?`<button type="button" class="btn btn-xs btn-ghost" onclick="revReorganizarDesfazer()">Desfazer reorganização</button>`:''}
       ${n.cardsVencidos?`<button type="button" class="btn btn-xs btn-ghost" onclick="showScreen('flashcards')">🃏 ${n.cardsVencidos} flashcards vencidos</button>`:''}
-      <a class="dash-verlink" onclick="hojeAntigoAlternar()" style="margin-left:auto">painel antigo</a></div>`;
+      ${p3Montado?'':`<a class="dash-verlink" onclick="hojeAntigoAlternar()" style="margin-left:auto">painel antigo</a>`}</div>`;
   }catch(e){console.warn('hoje revisões',e);}
 }
 // Reorganizar atrasadas: espalha as que venceram em lotes do tamanho do teto (a mais urgente primeiro), mudando só a DATA
@@ -14007,6 +14087,89 @@ function repassarAplicar(){
   }finally{window.toast=t0;}
   repassarCtx=null;closeModal();toast('✅ '+n+(n===1?' revisão concluída':' revisões concluídas')+' pelo Roteiro.','var(--green)');
 }
+// ===== PAINEL v3: uma pergunta por bloco, sempre na mesma ordem =====
+// 1 AGORA (a próxima tarefa) · 2 FILA DE HOJE em abas · 3 COMO ESTOU · 4 RUMO À PROVA · 5 ANÁLISE recolhida.
+// Os contêineres antigos (onde o JS já escreve por id) são MOVIDOS para cá, não recriados: nada deixa de renderizar.
+function p3Ativo(){try{return localStorage.getItem('vdn_painel3')!=='0';}catch(e){return true;}}
+function p3Alternar(){try{localStorage.setItem('vdn_painel3',p3Ativo()?'0':'1');}catch(e){}location.reload();}
+let p3Montado=false,p3Aba=null,p3RevTodas=false;
+function p3AbaGet(){try{return p3Aba||localStorage.getItem('vdn_p3_aba')||'rot';}catch(e){return p3Aba||'rot';}}
+function p3AbaSet(a){p3Aba=a;try{localStorage.setItem('vdn_p3_aba',a);}catch(e){}p3Render();}
+function p3Montar(){
+  const raiz=document.getElementById('p3');if(!raiz||p3Montado)return;
+  const q=s=>document.querySelector(s);
+  const para=(sel,destino)=>{const n=typeof sel==='string'?q(sel):sel,d=document.getElementById(destino);if(n&&d)d.appendChild(n);};
+  para('#roteiro-card','p3-pn-rot');para('#hoje-revisoes','p3-pn-rev');
+  ['#dash-prova-card','#goal-card','#streak-card','#dash-questoes-card'].forEach(s=>para(s,'p3-como-lista'));
+  const grupos=[
+    ['tempo','📊 Tempo e flashcards','tendência do que você estudou',['.dash-acomp']],
+    ['erros','🔬 Por que você erra','erros classificados',['.duo-erros','#dash-erros-card']],
+    ['desemp','📈 Desempenho','simulados, questões e reinos que pedem atenção',['.dd-p-sim','.dd-p-reinos']],
+    ['conq','🏅 Conquistas e ranking','prêmios e posição dos reinos',['.duo-conq','.dd-p-rank']],
+    ['agenda','📅 Agenda semanal','seus blocos da semana',['.dash-agenda']]];
+  const an=document.getElementById('p3-analise');
+  grupos.forEach(([k,t,d,sels])=>{
+    const det=document.createElement('details');det.className='p3-det';det.dataset.k=k;
+    det.innerHTML=`<summary><span class="p3-det-t">${t}</span><span class="p3-det-d">${d}</span></summary><div class="p3-det-b" id="p3-det-${k}"></div>`;
+    an.appendChild(det);
+    sels.forEach(s=>para(s,'p3-det-'+k));
+    det.addEventListener('toggle',()=>{
+      if(det.open){an.querySelectorAll('details.p3-det').forEach(o=>{if(o!==det)o.open=false;});
+        setTimeout(()=>{try{renderStudyChart();}catch(e){}try{renderDashboardInterno();}catch(e){}},30);}
+    });
+  });
+  const err=document.getElementById('dash-erros-card');if(err)err.style.display='';
+  document.body.classList.add('painel3');p3Montado=true;
+}
+function p3Hoje(){try{return roteiroGet().hojeResumo();}catch(e){return{itens:[]};}}
+function p3Render(){
+  if(!p3Montado)return;
+  try{
+    const hoje=p3Hoje(),n=numerosDoDia(),teto=revPorDia(),T=todayStr();
+    const feitasRev=Math.min((db.revsCompletedPerDay&&db.revsCompletedPerDay[T])||0,teto);
+    const totRev=Math.min(teto,feitasRev+n.fila.length);
+    const rotFe=hoje.itens.filter(x=>x.done).length,rotTot=hoje.itens.length;
+    const total=rotTot+totRev,feitas=rotFe+feitasRev,pct=total?Math.round(feitas/total*100):0;
+    // próxima tarefa: tema do Roteiro pendente, depois revisão, depois flashcards
+    const pend=hoje.itens.find(x=>!x.done);
+    let titulo,sub,acao,rotulo='COMEÇAR';
+    if(pend){titulo=pend.t;sub=`${pend.mn} · ${pend.min>=60?Math.floor(pend.min/60)+'h'+(pend.min%60?String(pend.min%60).padStart(2,'0'):''):pend.min+' min'} · Roteiro`;acao=`roteiroEstudarAgora('${pend.id}')`;}
+    else if(n.fila.length&&feitasRev<teto){const c=n.fila[0];titulo=c.sub.name;sub=`${c.kingdom.name} › ${c.topic.name} · revisão${(c.atraso||0)>0?' · '+c.atraso+'d atrasada':''}`;acao=`showSubRevisions('${c.sub.id}','${c.topic.id}')`;rotulo='REVISAR';}
+    else if(n.cardsVencidos){titulo=n.cardsVencidos+' flashcards vencidos';sub='Estudar flashcards';acao="showScreen('flashcards')";rotulo='ABRIR';}
+    else{titulo='Tudo em dia por hoje 🎉';sub='Se quiser, adiante o Roteiro ou faça questões no Gran.';acao="showScreen('roteiro')";rotulo='VER ROTEIRO';}
+    const ag=document.getElementById('p3-agora');
+    if(ag)ag.innerHTML=`<div class="p3-ag-txt"><div class="p3-ag-lbl">AGORA</div><div class="p3-ag-tit">${escapeHtml(titulo)}</div><div class="p3-ag-sub">${escapeHtml(sub)}</div></div>
+      <button type="button" class="p3-ag-btn" onclick="${acao}">▶ ${rotulo}</button>
+      <div class="p3-ag-prog"><div class="p3-ag-chips"><span>🧭 Roteiro ${rotFe}/${rotTot}</span><span>🔁 Revisões ${feitasRev}/${totRev}</span>${n.cardsVencidos?`<span>🃏 ${n.cardsVencidos} flashcards</span>`:''}</div>
+      <div class="p3-bar"><i style="width:${pct}%"></i></div><div class="p3-ag-n">${feitas} de ${total} feitas hoje</div></div>`;
+    // abas
+    const ab=p3AbaGet(),abas=[['rot',`Roteiro ${rotFe}/${rotTot}`],['rev',`Revisões ${n.fila.length?Math.min(teto,n.fila.length):0}`+(n.atrasadas?` · ${n.atrasadas} atrasadas`:'')],['fc',`Flashcards ${n.cardsVencidos}`]];
+    const ae=document.getElementById('p3-abas');
+    if(ae)ae.innerHTML=abas.map(([k,t])=>`<button type="button" class="p3-aba${ab===k?' on':''}" onclick="p3AbaSet('${k}')">${t}</button>`).join('');
+    ['rot','rev','fc'].forEach(k=>{const e=document.getElementById('p3-pn-'+k);if(e)e.style.display=ab===k?'':'none';});
+    const fc=document.getElementById('p3-pn-fc');
+    if(fc)fc.innerHTML=n.cardsVencidos?`<p class="p3-p">Você tem <b>${n.cardsVencidos}</b> flashcards vencidos.</p><button type="button" class="btn btn-primary" onclick="showScreen('flashcards')">Estudar flashcards</button>`:`<p class="p3-p">Nenhum flashcard vencido. 🎉</p>`;
+    p3ComoRender();p3RumoRender();
+  }catch(e){console.warn('painel3',e);}
+}
+function p3ComoRender(){
+  const el=document.getElementById('p3-conq');if(!el)return;
+  const i=xpLevelInfo(db.xp||0);
+  const sum=(document.getElementById('dash-badges-summary')||{}).textContent||'';
+  el.innerHTML=`<div class="p3-nivel"><span>${i.icon} <b>Nível ${i.level}</b> · ${escapeHtml(i.titulo)}</span><span class="p3-mini">faltam ${i.xpFalta.toLocaleString('pt-BR')} XP</span></div>
+    <div class="p3-bar p3-bar-xp"><i style="width:${i.pct}%"></i></div>
+    <div class="p3-nivel"><span class="p3-mini">🏅 ${escapeHtml(sum.trim()||'conquistas')}</span><a class="dash-verlink" onclick="showScreen('conquistas')">ver prêmios →</a></div>`;
+}
+function p3RumoRender(){
+  const el=document.getElementById('p3-rumo');if(!el)return;
+  let r=null;try{r=roteiroGet().rumo();}catch(e){}
+  if(!r||!r.mats.length){el.style.display='none';return;}
+  el.style.display='';
+  el.innerHTML=`<div class="p3-rumo-cab"><b>🎯 Rumo à prova</b><span class="p3-mini">${r.geral.fe} de ${r.geral.total} temas · ${r.dias} dias até o fim do plano</span><a class="dash-verlink" onclick="showScreen('roteiro')">abrir roteiro →</a></div>
+    <div class="p3-rumo-g">${r.mats.map(x=>{const p=x.total?Math.round(x.fe/x.total*100):0,e=x.total?Math.round(x.esp/x.total*100):0;
+      return `<div class="p3-rm" style="--c:var(--rt-${x.m})"><div class="p3-rm-t"><span>${escapeHtml(x.nome)}</span><b>${x.fe}/${x.total}</b></div><div class="p3-bar"><i style="width:${p}%"></i><u style="left:${e}%" title="onde você deveria estar hoje"></u></div></div>`;}).join('')}</div>`;
+}
+function roteiroEstudarAgora(id){try{roteiroGet().estudarAgora(id);}catch(e){console.warn(e);}}
 function roteiroBarraClick(ev){const b=ev.target.closest('button');if(!b)return;if(b.dataset.rtgo)showScreen('roteiro');}
 function roteiroGran(id){try{roteiroGet().gran(id);}catch(e){console.warn(e);}}
 function roteiroAuditoria(){try{roteiroGet().auditoria();}catch(e){console.warn(e);}}
@@ -14590,6 +14753,19 @@ function chefaoModal(tid){
   const lin=s=>{const x=qaOf(s.id),p=pc(x.a,x.q);return `<li style="margin:4px 0">${done(s.id)?'✅':'⬜'} ${esc(s.t)}${x.q?` <span class="rt-mini">· ${x.a}/${x.q} (${p}%)</span>`:''}</li>`;};
   openModal('🧭 Roteiro neste chefão — '+esc(topic.name),`<div class="rt-fd"><p><b>${fe} de ${its.length}</b> temas feitos${Q?` · ${A}/${Q} questões (${pc(A,Q)}%)`:''}.</p><ul style="padding-left:6px;list-style:none">${its.map(lin).join('')}</ul><p><button type="button" class="rt-kn rt-sm" onclick="closeModal();showScreen('roteiro')">Abrir o Roteiro</button></p></div>`);
 }
+function hojeResumo(){
+  rtSync();if(P.key!==st.plan)loadPlan();compute();
+  const T=today();if(T>END)return{fim:true,itens:[]};
+  const d=T<START?START:T;
+  return{itens:itensDoDia(d).filter(x=>x.s).map(x=>({id:x.s.id,t:x.s.t,m:x.s.m,mn:MAT[x.s.m][0],min:x.min,done:!!done(x.s.id)}))};
+}
+function rumo(){
+  rtSync();if(P.key!==st.plan)loadPlan();compute();
+  const rt=ritmo(),T=today();
+  const mats=MORDER.filter(m=>rt[m]&&rt[m].total).map(m=>({m,nome:MAT[m][0],fe:rt[m].fe,total:rt[m].total,esp:T<START?0:rt[m].esp}));
+  const tot=mats.reduce((a,x)=>a+x.total,0);
+  return{mats,geral:{fe:rt.geral.fe,total:tot},dias:Math.max(0,Math.round((new Date(END+'T12:00:00')-new Date(T+'T12:00:00'))/864e5))};
+}
 function fecharDia(){
   rtSync();if(P.key!==st.plan)loadPlan();compute();
   const T=today(),d=T<START?START:T;
@@ -14723,7 +14899,7 @@ ROOT.addEventListener('change',e=>{const t=e.target;rtSync();
  if(t.id==='dpick'&&t.value){ui.date=clampDate(t.value);render()}
  else if(t.id==='wsel'){ui.week=+t.value;render()}
  else if(t.dataset.qa){setQA(t.dataset.qa,t.dataset.f,t.value,t.dataset.n);render()}});
-return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,gran,granLancar,auditoria,audOp,chefaoModal,
+return{render,cardHTML,barraHTML,atrasadas,fecharDia,estudarAgora,gran,granLancar,auditoria,audOp,chefaoModal,hojeResumo,rumo,
   alternar(id){rtSync();if(P.key!==st.plan)loadPlan();toggle(id)},
   alternarRev(id,n){rtSync();toggleRev(id,n)}};
 }
@@ -34394,7 +34570,8 @@ function renderDashboardInterno(){
   renderRenewalBanner();
   dashFaixaHojeRender();
   roteiroCardRender();roteiroBadgeRender();roteiroBarraRender();
-  hojeClasse();hojeRevisoesRender();
+  if(p3Ativo()&&!p3Montado)p3Montar();
+  hojeClasse();hojeRevisoesRender();p3Render();
   const today=todayStr();
   let totBoss=0,totMini=0,totRevDone=0,totRevOver=0,p30=0,p70=0,p100=0;
   const kingdoms=[];
