@@ -77,6 +77,10 @@ fazer merge (squash) na branch base. Não crie PR sem que o trabalho esteja pron
   **Auditoria Roteiro × minibosses (v334):** botão no topo da tela do Roteiro; vínculo manual/sugerido em `db.roteiro.m[idTema]`
   (`['T:idChefão']` = chefão inteiro, ids de miniboss, ou `[]` = não precisa). Base para "repassar no Roteiro = revisar" e para
   unificar a lista do Painel (planejado: Roteiro conduz + revisões do dia com teto; reorganizar atrasadas com teto diário).
+  **Hoje unificado (v339):** o card "Hoje" antigo fica escondido (`body.hoje-unico`, link "painel antigo" volta); o card do
+  Roteiro traz embaixo `#hoje-revisoes` = revisões do dia até o TETO `db.revTeto` (padrão 15, `revPorDia()` o respeita).
+  "Reorganizar atrasadas" (`revReorganizarAplicar`, desfaz com `db.revReorgUndo`) só muda a DATA da revisão pendente.
+  Marcar tema no Roteiro abre `repassarModal` (minibosses ligados por `db.roteiro.m` com revisão vencida → `completeRev`).
   Usuário decidiu NÃO suprimir o acervo (pouco peso). O que incha o app é `topics` (7,7 MB) e `flashcards`.
   Aposentar o acervo/treino interno ainda NÃO foi feito (depende de medir o tamanho real na conta dele).
 
