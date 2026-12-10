@@ -12327,7 +12327,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v343';
+const APP_VERSION='v344';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -14213,6 +14213,15 @@ function roteiroGranCopiar(t){try{navigator.clipboard.writeText(t).then(()=>toas
 // miniboss ganha um botão que acha, entre os assuntos públicos do Gran (sitemap, lista em #gran-indice), os que mais
 // se parecem com o NOME dele. Funciona com qualquer nome que a pessoa tenha criado, sem tabela fixa.
 const GRAN_APP_BASE='https://questoes.grancursosonline.com.br/questoes-de-concursos/';
+// Link já filtrado: o número no fim de cada endereço de assunto ("...-405761") é o código do assunto no Gran. Medido no site:
+// /aluno/filtro/concursos?assunto=ID1,ID2 aplica disciplina+assunto sozinho, e resolucao=NAORESOLVI = "Não resolvidas".
+// Assim o link cai só em questões que ainda não foram respondidas, sem depender da página de assunto redirecionar certo.
+// Banca/cargo ficam livres de propósito (o usuário muda lá se quiser).
+function granFiltroUrl(slugs){
+  const ids=[...new Set((slugs||[]).map(s=>(String(s).match(/-(\d+)$/)||[])[1]).filter(Boolean))];
+  if(!ids.length)return null;
+  return 'https://questoes.grancursosonline.com.br/aluno/filtro/concursos?resolucao=NAORESOLVI&assunto='+ids.join(',')+'&desatualizada=0&anulada=0';
+}
 const GRAN_APP_BANCAS=['FCC','FGV','CEBRASPE','IDECAN','AOCP'];
 let granAppLista=null,granAppCtx=null;
 function granAppNorm(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();}
@@ -14277,14 +14286,14 @@ function granAppAbrir(tipo,id){
   granAppCtx.q=nome;
   granAppModal(rs);
 }
-function granAppItemHTML(x){return `<li><a href="${GRAN_APP_BASE+x.s}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">${escapeHtml(granAppRotulo(x))} ↗</a></li>`;}
+function granAppItemHTML(x){return `<li><a href="${granFiltroUrl([x.s])}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">${escapeHtml(granAppRotulo(x))} ↗</a></li>`;}
 function granAppModal(rs){
   const c=granAppCtx,disc=c.disc;
   const cp=v=>`onclick="roteiroGranCopiar(${escapeHtml(JSON.stringify(v)).replace(/&quot;/g,'&#34;')})"`;
   const top=c.k&&disc&&disc[2]?null:rs[0];   // reino inteiro: o botão principal é a disciplina toda
   openModal('🔗 Gran Questões — '+escapeHtml(c.nome),`<div style="font-size:13px;line-height:1.5">
-    ${top?`<p style="margin:0 0 6px"><a href="${GRAN_APP_BASE+top.s}" target="_blank" rel="noopener" style="display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:10px">▶ Questões de: ${escapeHtml(granAppRotulo(top))} ↗</a></p>`:(c.k&&disc&&disc[2]?'':'<p style="color:var(--muted)">Não achei um assunto parecido com esse nome. Tente outra palavra na busca abaixo.</p>')}
-    ${disc&&disc[2]?`<p style="margin:6px 0"><a href="${GRAN_APP_BASE+disc[2]}" target="_blank" rel="noopener" style="${c.k?'display:inline-block;background:var(--accent);color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;':'color:var(--accent);'}font-weight:800">📚 Geral: todas as questões de ${disc[3]} ↗</a></p>`:''}
+    ${top?`<p style="margin:0 0 6px"><a href="${granFiltroUrl([top.s])}" target="_blank" rel="noopener" style="display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:10px">▶ Questões de: ${escapeHtml(granAppRotulo(top))} ↗</a></p>`:(c.k&&disc&&disc[2]?'':'<p style="color:var(--muted)">Não achei um assunto parecido com esse nome. Tente outra palavra na busca abaixo.</p>')}
+    ${disc&&disc[2]?`<p style="margin:6px 0"><a href="${granFiltroUrl([disc[2]])}" target="_blank" rel="noopener" style="${c.k?'display:inline-block;background:var(--accent);color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;':'color:var(--accent);'}font-weight:800">📚 Geral: todas as questões de ${disc[3]} ↗</a></p>`:''}
     <p style="margin:10px 0 4px"><b>Buscar outro assunto do Gran${disc?' ('+disc[3]+')':''}:</b></p>
     <input id="gran-app-q" type="search" value="${escapeHtml(c.q)}" oninput="granAppRefazer(this.value)" style="width:100%;padding:8px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px">
     <ul id="gran-app-lista" style="margin:8px 0 0;padding-left:18px">${rs.map(granAppItemHTML).join('')}</ul>
@@ -14548,19 +14557,19 @@ function granFiltros(s){
 // semelhança de nome). O site só deixa filtrar banca depois de abrir, então as bancas vão para copiar.
 function granLinks(s){
   const sl=granMapa()[s.id]||[];
-  let l=sl.map(x=>({u:GRAN_BASE+'questoes-de-concursos/'+x,t:granRotulo(x)}));
-  if(!l.length&&GRAN_DISC_URL[s.m])l=[{u:GRAN_BASE+'questoes-de-concursos/'+GRAN_DISC_URL[s.m],t:'Todas as questões de '+GRAN_DISC[s.m]}];
+  let l=sl.map(x=>({u:granFiltroUrl([x]),t:granRotulo(x),sl:x}));
+  if(!l.length&&GRAN_DISC_URL[s.m])l=[{u:granFiltroUrl([GRAN_DISC_URL[s.m]]),t:'Todas as questões de '+GRAN_DISC[s.m],sl:GRAN_DISC_URL[s.m]}];
   return l;
 }
 function gran(id){
   rtSync();const s=ALL.find(x=>x.id===id);if(!s)return;
   const f=granFiltros(s),links=granLinks(s),mod=st.granUrl||'';
-  const url=mod?mod.replace(/\{assunto\}/g,encodeURIComponent(f.assunto)).replace(/\{disciplina\}/g,encodeURIComponent(f.disciplina)).replace(/\{cargo\}/g,encodeURIComponent(f.cargo)):(links[0]?links[0].u:GRAN_BASE+'questoes');
+  const url=mod?mod.replace(/\{assunto\}/g,encodeURIComponent(f.assunto)).replace(/\{disciplina\}/g,encodeURIComponent(f.disciplina)).replace(/\{cargo\}/g,encodeURIComponent(f.cargo)):(links.length?granFiltroUrl(links.map(x=>x.sl)):GRAN_BASE+'questoes');
   const cp=v=>`onclick="roteiroGranCopiar(${esc(JSON.stringify(v)).replace(/&quot;/g,'&#34;')})"`;
   const lk=links.map(x=>`<li><a href="${esc(x.u)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">${esc(x.t)} ↗</a></li>`).join('');
   openModal('🔗 Gran Questões — '+esc(f.assunto),`<div class="rt-fd">
   <p style="margin:0 0 6px"><a href="${esc(url)}" target="_blank" rel="noopener" style="display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:10px">▶ Abrir as questões deste tema ↗</a></p>
-  ${lk?`<p style="margin:10px 0 2px"><b>Assuntos do Gran para este tema:</b></p><ul>${lk}</ul>`:'<p class="rt-mini">Não achei um assunto equivalente; abra a disciplina e filtre pelo assunto.</p>'}
+  ${lk?`<p style="margin:10px 0 2px"><b>Assuntos do Gran para este tema</b> <span class="rt-mini">(o botão acima junta todos; só questões não resolvidas)</span></p><ul>${lk}</ul>`:'<p class="rt-mini">Não achei um assunto equivalente; abra a disciplina e filtre pelo assunto.</p>'}
   <p style="margin:10px 0 4px"><b>Bancas para marcar lá:</b></p>
   <div style="display:flex;gap:6px;flex-wrap:wrap">${GRAN_BANCAS.map(b=>`<button type="button" class="rt-kn rt-sm" ${cp(b)}>${b}</button>`).join('')}<button type="button" class="rt-kn rt-sm" ${cp(GRAN_BANCAS.join(', '))}>Copiar todas</button></div>
   <div style="margin-top:12px;padding:10px;border:1px solid var(--border);border-radius:10px"><p style="margin:0 0 6px"><b>Terminou? Lance o resultado</b>${(()=>{const t=qaOf(id);return t.q?` <span class="rt-mini">· neste tema: ${t.a}/${t.q} (${pc(t.a,t.q)}%)</span>`:''})()}</p>
