@@ -12327,7 +12327,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v344';
+const APP_VERSION='v345';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -14032,6 +14032,7 @@ function hojeRevisoesRender(){
     const atr=n.atrasadas;
     const lin=dia.map(c=>`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:13px">
       <button type="button" class="btn btn-xs btn-ghost" onclick="showSubRevisions('${c.sub.id}','${c.topic.id}')">Revisar</button>
+      <button type="button" class="btn btn-xs btn-ghost" title="Questões deste assunto no Gran (só não resolvidas)" onclick="granAppDeSub('${c.sub.id}')">🔗</button>
       <span style="flex:1;min-width:0"><b>${escapeHtml(c.sub.name)}</b><br><span style="font-size:11px;color:var(--muted)">${escapeHtml(c.kingdom.name)} › ${escapeHtml(c.topic.name)}</span></span>
       ${(c.atraso||0)>0?`<span style="font-size:10px;font-weight:900;color:var(--red-t)">${c.atraso}d</span>`:''}</div>`).join('');
     const resto=Math.max(0,n.fila.length-dia.length);
@@ -14285,6 +14286,19 @@ function granAppAbrir(tipo,id){
   const rs=granAppBuscar(nome,granAppCtx.disc,8);
   granAppCtx.q=nome;
   granAppModal(rs);
+}
+// Mesma busca do botão "Gran" do miniboss, mas a partir de um assunto da fila de revisões (que pode ser de qualquer reino,
+// não só do que está aberto): acha o assunto em db.topics e abre direto o Gran filtrado (assunto + não resolvidas).
+function granAppDeSub(subId){
+  let sub=null,topic=null,kn='';
+  for(const kid of Object.keys(db.topics||{})){
+    for(const t of (db.topics[kid]||[])){const s=(t.subtopics||[]).find(x=>x.id===subId);
+      if(s){sub=s;topic=t;const k=(db.kingdoms||[]).find(x=>x.id===kid);kn=k?k.name:'';break;}}
+    if(sub)break;
+  }
+  if(!sub){toast('Não achei esse assunto.','var(--red)');return;}
+  granAppCtx={k:false,nome:sub.name,ctx:topic.name,kn,disc:granAppDisc(kn+' '+topic.name+' '+sub.name)||granAppDisc(kn),q:sub.name};
+  granAppModal(granAppBuscar(sub.name,granAppCtx.disc,8));
 }
 function granAppItemHTML(x){return `<li><a href="${granFiltroUrl([x.s])}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">${escapeHtml(granAppRotulo(x))} ↗</a></li>`;}
 function granAppModal(rs){
@@ -34118,6 +34132,7 @@ function renderFilaRevisao(container){
       ${selo}
       <div class="rev-acoes">
         <button class="btn btn-sm btn-primary rev-acao-principal" onclick="revAbrirTela('${it.sub.id}')"><i class="fa fa-book-open"></i> Revisar</button>
+        <button class="btn btn-sm btn-ghost" style="order:3" title="Revisar por questões: abre o Gran já filtrado neste assunto, só não resolvidas" onclick="granAppDeSub('${it.sub.id}')"><i class="fa fa-link"></i> Questões</button>
         <div class="rev-acoes-sec">
           <button class="btn btn-xs btn-green-s rev-acao-ok" title="Revisei agora — o próximo prazo é marcado sozinho" onclick="revConcluirDaFila('${it.sub.id}',4)">✓ Revisei</button>
           <button class="btn btn-xs rev-acao-denovo" title="Não lembrava — volta logo e sobe na fila" onclick="revConcluirDaFila('${it.sub.id}',1)">↺ Preciso ver de novo</button>
