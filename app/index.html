@@ -12327,7 +12327,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&aoVivoPen
 // iPad/Safari: ao dormir ou trocar de app, a conexão com o servidor costuma ficar "morta" sem
 // avisar, e o app deixa de receber o que o PC estudou. Ao voltar, reinicia a conexão e
 // confere o carimbo do servidor; se for de outro aparelho, baixa na hora.
-const APP_VERSION='v342';
+const APP_VERSION='v343';
 let syncEscondidoEm=0,syncRevalidando=false;
 // Atualização automática: o iPad (principalmente instalado na tela de início) pode ficar dias com
 // a página antiga aberta. Compara a versão que está rodando com a do servidor e recarrega.
@@ -14430,7 +14430,7 @@ function revCard(x){const s=x.s;const [mn,mc]=MAT[s.m];const late=x.due<ui.date;
  <div><div><span class="rt-tag ${mc}">${esc(mn)}</span><span class="rt-tag ${late?'rt-stx':'rt-t-oth'}">Revisão de ${x.n===1?'1 dia':x.n+' dias'}${late?' · atrasada':''}</span></div>
  <div class="rt-title">${esc(s.t)}</div><div class="rt-meta">Feito em ${fmt(st.s[s.id].d)} · prevista para ${fmt(x.due)}</div>
  <div class="rt-recipe">Tempo: ${x.n===1?'10 min no início da próxima sessão: reler o resumo':x.n===7?'10 min: resumo + 5 questões':'15 min: resumo + 10 questões'}</div>
- ${qaHTML(s.id,null,x.n)}</div></div>`}
+ ${qaHTML(s.id,null,x.n)}<div class="rt-qa"><button type="button" class="rt-kn" data-rtgran="${esc(s.id)}">🔗 Ir direto às questões</button></div></div></div>`}
 const CM=()=>[...MORDER,'ext'];
 function dayList(d){const T=today();let h='';const cm=CM();
  if(d>=T){if(d===T)ALL.filter(s=>cm.includes(s.m)&&done(s.id)&&done(s.id).d===T).forEach(s=>h+=card(s));
